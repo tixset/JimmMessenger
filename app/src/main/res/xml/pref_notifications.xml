@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <SwitchPreferenceCompat
+        app:key="notif_enabled"
+        app:title="Show notifications in shade"
+        app:defaultValue="true" />
+
+    <SwitchPreferenceCompat
+        app:key="notif_sound"
+        app:title="Notification sound"
+        app:defaultValue="true"
+        app:dependency="notif_enabled" />
+
+    <SwitchPreferenceCompat
+        app:key="notif_vibrate"
+        app:title="Vibration"
+        app:defaultValue="true"
+        app:dependency="notif_enabled" />
+
+</PreferenceScreen>

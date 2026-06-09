@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <SwitchPreferenceCompat
+        app:key="snd_message"
+        app:title="Message sound"
+        app:defaultValue="true" />
+
+    <SwitchPreferenceCompat
+        app:key="snd_online"
+        app:title="Online/offline sound"
+        app:defaultValue="true" />
+
+    <SwitchPreferenceCompat
+        app:key="snd_typing"
+        app:title="Typing sound"
+        app:defaultValue="false" />
+
+</PreferenceScreen>

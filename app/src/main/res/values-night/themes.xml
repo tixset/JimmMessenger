@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.JimmAndroid" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Dark theme: dark red header & highlights -->
+        <item name="colorPrimary">#B00020</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#FFFFFF</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="colorTertiary">#FFFFFF</item>
+        <item name="colorOnTertiary">#000000</item>
+        <item name="colorControlActivated">#B00020</item>
+        <item name="colorAccent">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#FFFFFF</item>
+        <item name="colorOnPrimaryContainer">#000000</item>
+        <item name="headerColor">#8B0000</item>
+        <item name="listHighlightColor">#508B0000</item>
+        <item name="chatActionTextColor">#FFFFFF</item>
+        <item name="android:statusBarColor">?attr/headerColor</item>
+        <item name="android:navigationBarColor">?attr/headerColor</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="colorSwitchThumbNormal">#FF9A9A9A</item>
+        <item name="switchStyle">@style/Jimm.Switch</item>
+    </style>
+
+    <style name="ThemeOverlay.Jimm.LogsPopup" parent="ThemeOverlay.AppCompat.Dark" />
+</resources>

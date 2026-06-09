@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Color used for all headers and highlighted/selected items -->
+    <attr name="headerColor" format="color" />
+    <!-- Semi-transparent highlight for list selection -->
+    <attr name="listHighlightColor" format="color" />
+    <!-- Text color for chat action buttons in current theme -->
+    <attr name="chatActionTextColor" format="color" />
+</resources>

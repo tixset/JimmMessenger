@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory app:title="Misc">
+
+        <SwitchPreferenceCompat
+            app:key="ui_date_splash"
+            app:title="Date on splash screen"
+            app:defaultValue="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Contact list">
+
+        <SwitchPreferenceCompat
+            app:key="ui_contact_groups"
+            app:title="Contact groups"
+            app:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            app:key="ui_hide_offline"
+            app:title="Hide offline"
+            app:defaultValue="false" />
+
+        <ListPreference
+            app:key="ui_sort"
+            app:title="Sort contact list"
+            app:entries="@array/sort_entries"
+            app:entryValues="@array/sort_values"
+            app:defaultValue="last_message"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:key="ui_sort_direction"
+            app:title="Sort direction"
+            app:entries="@array/sort_direction_entries"
+            app:entryValues="@array/sort_direction_values"
+            app:defaultValue="desc"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="Chat">
+
+        <SwitchPreferenceCompat
+            app:key="ui_small_font"
+            app:title="Small font"
+            app:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            app:key="ui_smileys"
+            app:title="Smileys"
+            app:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            app:key="ui_save_history"
+            app:title="Save history"
+            app:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            app:key="ui_fill_history"
+            app:title="Fill from history"
+            app:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            app:key="ui_win1251"
+            app:title="Win1251 encoding"
+            app:defaultValue="false" />
+
+        <ListPreference
+            app:key="ui_color_scheme"
+            app:title="Theme"
+            app:entries="@array/color_scheme_entries"
+            app:entryValues="@array/color_scheme_values"
+            app:defaultValue="auto"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

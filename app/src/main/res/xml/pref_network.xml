@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:key="net_server"
+        app:title="Server"
+        app:defaultValue=""
+        app:summary="Set your own server address"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="net_port"
+        app:title="Port"
+        app:defaultValue="5190"
+        app:useSimpleSummaryProvider="true"
+        android:inputType="number" />
+
+    <ListPreference
+        app:key="net_conn_type"
+        app:title="Connection type"
+        app:entries="@array/conn_type_entries"
+        app:entryValues="@array/conn_type_values"
+        app:defaultValue="socket"
+        app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        app:key="net_keep_conn"
+        app:title="Keep connection"
+        app:defaultValue="true" />
+
+    <EditTextPreference
+        app:key="net_ping_timeout"
+        app:title="Ping timeout (sec)"
+        app:defaultValue="120"
+        app:useSimpleSummaryProvider="true"
+        android:inputType="number" />
+
+    <SwitchPreferenceCompat
+        app:key="net_auto_reconnect"
+        app:title="Auto reconnect"
+        app:defaultValue="true" />
+
+    <SwitchPreferenceCompat
+        app:key="net_auto_connect"
+        app:title="Auto connect"
+        app:defaultValue="true" />
+
+    <PreferenceCategory app:title="Connection options">
+
+        <SwitchPreferenceCompat
+            app:key="net_secure_login"
+            app:title="Secure login (MD5, FLAP type 2)"
+            app:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            app:key="net_async"
+            app:title="Async transfer"
+            app:defaultValue="false" />
+
+        <SwitchPreferenceCompat
+            app:key="net_add_conn"
+            app:title="Additional connection"
+            app:defaultValue="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="HTTP connection only">
+
+        <EditTextPreference
+            app:key="net_user_agent"
+            app:title="User-Agent"
+            app:defaultValue="unknown"
+            app:useSimpleSummaryProvider="true" />
+
+        <EditTextPreference
+            app:key="net_wap_profile"
+            app:title="WAP profile"
+            app:defaultValue="unknown"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

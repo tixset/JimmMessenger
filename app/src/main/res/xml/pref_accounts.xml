@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:key="acc_uin"
+        app:title="UIN"
+        app:useSimpleSummaryProvider="true" />
+
+    <EditTextPreference
+        app:key="acc_password"
+        app:title="Password"
+        android:inputType="textPassword"
+        app:summary="••••••••" />
+
+    <EditTextPreference
+        app:key="acc_server"
+        app:title="Server override"
+        app:summary="Leave empty to use default (login.icq.com)"
+        app:defaultValue=""
+        app:useSimpleSummaryProvider="false" />
+
+    <EditTextPreference
+        app:key="acc_port"
+        app:title="Port override"
+        app:summary="Leave empty to use default (5190)"
+        app:defaultValue=""
+        android:inputType="number"
+        app:useSimpleSummaryProvider="false" />
+
+</PreferenceScreen>

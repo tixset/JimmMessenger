@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.JimmAndroid" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Light theme: light blue header & highlights -->
+        <item name="colorPrimary">#42A5F5</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorControlActivated">#42A5F5</item>
+        <item name="headerColor">#42A5F5</item>
+        <item name="listHighlightColor">#4042A5F5</item>
+        <item name="chatActionTextColor">#FFFFFF</item>
+        <item name="android:statusBarColor">?attr/headerColor</item>
+        <item name="android:navigationBarColor">?attr/headerColor</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="switchStyle">@style/Jimm.Switch</item>
+    </style>
+
+    <style name="ThemeOverlay.Jimm.LogsPopup" parent="ThemeOverlay.AppCompat.Light" />
+</resources>

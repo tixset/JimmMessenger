@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <SwitchPreferenceCompat
+        app:key="debug_enabled"
+        app:title="Enable debug mode"
+        app:summary="Turns logging on or off completely"
+        app:defaultValue="true" />
+
+    <ListPreference
+        app:key="debug_log_level"
+        app:title="Log level"
+        app:summary="Select minimum log severity"
+        app:defaultValue="debug"
+        app:dependency="debug_enabled"
+        app:entries="@array/debug_log_level_entries"
+        app:entryValues="@array/debug_log_level_values"
+        app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        app:key="debug_public_log_duplication"
+        app:title="Duplicate logs to public file"
+        app:summary="Keeps a continuously updated public runtime log file"
+        app:defaultValue="true"
+        app:dependency="debug_enabled" />
+
+</PreferenceScreen>

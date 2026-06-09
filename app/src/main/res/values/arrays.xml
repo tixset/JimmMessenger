@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Connection type -->
+    <string-array name="conn_type_entries">
+        <item>Socket</item>
+        <item>HTTP</item>
+    </string-array>
+    <string-array name="conn_type_values">
+        <item>socket</item>
+        <item>http</item>
+    </string-array>
+
+    <!-- Sort contacts -->
+    <string-array name="sort_entries">
+        <item>By last chat activity</item>
+        <item>By name</item>
+        <item>By status</item>
+    </string-array>
+    <string-array name="sort_values">
+        <item>last_message</item>
+        <item>name</item>
+        <item>status</item>
+    </string-array>
+
+    <string-array name="sort_direction_entries">
+        <item>Descending</item>
+        <item>Ascending</item>
+    </string-array>
+    <string-array name="sort_direction_values">
+        <item>desc</item>
+        <item>asc</item>
+    </string-array>
+
+    <!-- Color scheme / Night mode -->
+    <string-array name="color_scheme_entries">
+        <item>Light</item>
+        <item>Dark</item>
+        <item>Auto (system default)</item>
+    </string-array>
+    <string-array name="color_scheme_values">
+        <item>light</item>
+        <item>dark</item>
+        <item>auto</item>
+    </string-array>
+</resources>
