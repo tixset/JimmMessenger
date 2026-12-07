@@ -3,8 +3,13 @@ package org.jimm.android.ui;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 
 import org.jimm.android.R;
+import org.jimm.legacy.protocol.SsiPrivacy;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 public final class StatusSpriteProvider {
     private static final int IDX_AWAY = 0;
@@ -23,6 +28,7 @@ public final class StatusSpriteProvider {
     private static final int IDX_NO_AUTH = 13;
 
     private static Bitmap[] cache;
+    private static final Map<SsiPrivacy.Mode, Bitmap> privacyIcons = new EnumMap<>(SsiPrivacy.Mode.class);
     private static Bitmap messageIcon;
     private static Bitmap noAuthIcon;
 
@@ -35,6 +41,44 @@ public final class StatusSpriteProvider {
             return null;
         }
         return cache[index];
+    }
+
+    public static synchronized Bitmap getPrivacyIcon(Context context, SsiPrivacy.Mode mode) {
+        Bitmap base = getIcon(context, IDX_ONLINE);
+        if (base == null || mode == SsiPrivacy.Mode.EVERYONE) {
+            return base;
+        }
+        Bitmap cached = privacyIcons.get(mode);
+        if (cached != null) {
+            return cached;
+        }
+
+        float hue = switch (mode) {
+            case PERMIT_LIST -> 330f;
+            case DENY_LIST -> 50f;
+            case CONTACTS -> 0f;
+            case NOBODY -> 215f;
+            case EVERYONE -> 120f;
+        };
+        int width = base.getWidth();
+        int height = base.getHeight();
+        int[] pixels = new int[width * height];
+        base.getPixels(pixels, 0, width, 0, 0, width, height);
+        float[] hsv = new float[3];
+        for (int i = 0; i < pixels.length; i++) {
+            int pixel = pixels[i];
+            int green = Color.green(pixel);
+            // The original petals are pure green at several levels of brightness.
+            if (Color.alpha(pixel) != 0 && green > 0 && Color.red(pixel) == 0 && Color.blue(pixel) == 0) {
+                Color.colorToHSV(pixel, hsv);
+                hsv[0] = hue;
+                pixels[i] = Color.HSVToColor(Color.alpha(pixel), hsv);
+            }
+        }
+        Bitmap recolored = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
+        recolored.setDensity(base.getDensity());
+        privacyIcons.put(mode, recolored);
+        return recolored;
     }
 
     public static Bitmap getUnreadMessageIcon(Context context) {
@@ -91,20 +135,20 @@ public final class StatusSpriteProvider {
         }
         String s = status.trim().toLowerCase();
         // English + Russian words, mapped to legacy sprite indexes.
-        if (s.contains("offline") || s.contains("офф") || s.contains("не в сети")) return IDX_OFFLINE;
-        if (s.contains("online") || s.contains("онлайн") || s.contains("в сети")) return IDX_ONLINE;
-        if (s.contains("chat") || s.contains("free for chat") || s.contains("ready for chat") || s.contains("готов поболтать") || s.contains("готов к общению")) return IDX_CHAT;
-        if (s.contains("away") || s.contains("отош")) return IDX_AWAY;
-        if (s.contains("disturb") || s.contains("dnd") || s.contains("не беспокоить")) return IDX_DND;
-        if (s.contains("invisible") || s.contains("невид")) return IDX_INVISIBLE;
-        if (s.contains("not available") || s.contains("недоступ")) return IDX_NA;
-        if (s.contains("occupied") || s.contains("занят")) return IDX_OCCUPIED;
+        if (s.contains("offline") || s.contains("\u043e\u0444\u0444") || s.contains("\u043d\u0435 \u0432 \u0441\u0435\u0442\u0438")) return IDX_OFFLINE;
+        if (s.contains("online") || s.contains("\u043e\u043d\u043b\u0430\u0439\u043d") || s.contains("\u0432 \u0441\u0435\u0442\u0438")) return IDX_ONLINE;
+        if (s.contains("chat") || s.contains("free for chat") || s.contains("ready for chat") || s.contains("\u0433\u043e\u0442\u043e\u0432 \u043f\u043e\u0431\u043e\u043b\u0442\u0430\u0442\u044c") || s.contains("\u0433\u043e\u0442\u043e\u0432 \u043a \u043e\u0431\u0449\u0435\u043d\u0438\u044e")) return IDX_CHAT;
+        if (s.contains("away") || s.contains("\u043e\u0442\u043e\u0448")) return IDX_AWAY;
+        if (s.contains("disturb") || s.contains("dnd") || s.contains("\u043d\u0435 \u0431\u0435\u0441\u043f\u043e\u043a\u043e\u0438\u0442\u044c")) return IDX_DND;
+        if (s.contains("invisible") || s.contains("\u043d\u0435\u0432\u0438\u0434")) return IDX_INVISIBLE;
+        if (s.contains("not available") || s.contains("\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f")) return IDX_NA;
+        if (s.contains("occupied") || s.contains("\u0437\u0430\u043d\u044f\u0442")) return IDX_OCCUPIED;
 
-        if (s.contains("angry") || s.contains("злой")) return IDX_ANGRY;
-        if (s.contains("depression") || s.contains("депресс")) return IDX_DEPRESSION;
-        if (s.contains("home") || s.contains("дома")) return IDX_HOME;
-        if (s.contains("work") || s.contains("работе")) return IDX_WORK;
-        if (s.contains("eating") || s.contains("кушаю") || s.contains("lunch")) return IDX_FOOD;
+        if (s.contains("angry") || s.contains("\u0437\u043b\u043e\u0439")) return IDX_ANGRY;
+        if (s.contains("depression") || s.contains("\u0434\u0435\u043f\u0440\u0435\u0441\u0441")) return IDX_DEPRESSION;
+        if (s.contains("home") || s.contains("\u0434\u043e\u043c\u0430")) return IDX_HOME;
+        if (s.contains("work") || s.contains("\u0440\u0430\u0431\u043e\u0442\u0435")) return IDX_WORK;
+        if (s.contains("eating") || s.contains("\u043a\u0443\u0448\u0430\u044e") || s.contains("lunch")) return IDX_FOOD;
 
         return IDX_ONLINE;
     }

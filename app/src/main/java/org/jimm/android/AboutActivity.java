@@ -1,6 +1,8 @@
 package org.jimm.android;
 
+import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
@@ -17,9 +19,18 @@ public class AboutActivity extends AppCompatActivity {
         TextView status = findViewById(R.id.textScreenStatus);
         ImageButton backButton = findViewById(R.id.textScreenBackButton);
 
-        title.setText("About");
+        title.setText(R.string.ui_about);
         backButton.setOnClickListener(v -> finish());
-        body.setText("Jimm - Mobile Messaging\nAndroid port\nOriginal ICQ protocol preserved\n\n(C) Jimm Project");
-        status.setText("Ready");
+        body.setTextIsSelectable(true);
+        body.setText(getString(R.string.app_about_body, versionName()));
+        status.setVisibility(View.GONE);
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ex) {
+            return "";
+        }
     }
 }

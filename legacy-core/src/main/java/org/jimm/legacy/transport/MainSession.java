@@ -33,6 +33,7 @@ public class MainSession {
 
     public void connect(String host, int port, int timeoutMs) throws IOException {
         session.connect(host, port, timeoutMs);
+        session.clearReadTimeout();
         startReader();
     }
 
@@ -43,6 +44,7 @@ public class MainSession {
             throw new ProtocolException(301, 1, "Expected hello ConnectPacket on main session");
         }
         session.connectWithCookie(cookie);
+        session.clearReadTimeout();
         startReader();
     }
 
@@ -55,7 +57,8 @@ public class MainSession {
         session.connectWithCookie(cookie);
     }
 
-    public void startReaderLoop() {
+    public void startReaderLoop() throws IOException {
+        session.clearReadTimeout();
         startReader();
     }
 
@@ -65,6 +68,7 @@ public class MainSession {
 
     public void disconnect() throws IOException {
         IOException closeError = null;
+        running.set(false);
         // Close socket first to unblock readPacket() immediately.
         try {
             session.close();
@@ -87,25 +91,19 @@ public class MainSession {
                 while (running.get() && session.isConnected()) {
                     try {
                         Packet packet = session.readPacket();
+                        if (packet instanceof DisconnectPacket disconnect) {
+                            signalDisconnect(disconnect);
+                            return;
+                        }
                         dispatcher.dispatch(packet);
                     } catch (ProtocolException ex) {
                         LegacyTrace.logError("MAIN", "Protocol error in reader loop", ex);
                     }
                 }
             } catch (IOException ex) {
-                running.set(false);
-                LegacyTrace.logError("MAIN", "Reader loop stopped due to I/O error", ex);
-                try {
-                    // Transport-level disconnects (EOF/broken pipe) do not carry FLAP DisconnectPacket.
-                    // Emit a synthetic disconnect so upper layers switch to offline state immediately.
-                    dispatcher.dispatch(new DisconnectPacket(0, ex.getClass().getSimpleName() + ": " + ex.getMessage()));
-                } catch (ProtocolException dispatchEx) {
-                    LegacyTrace.logError("MAIN", "Failed to dispatch synthetic disconnect", dispatchEx);
-                }
-                try {
-                    session.close();
-                } catch (IOException closeEx) {
-                    LegacyTrace.logError("MAIN", "Failed to close session after reader I/O error", closeEx);
+                if (running.get()) {
+                    LegacyTrace.logError("MAIN", "Reader loop stopped due to I/O error", ex);
+                    signalDisconnect(new DisconnectPacket(0, ex.getClass().getSimpleName() + ": " + ex.getMessage()));
                 }
             }
         });
@@ -113,9 +111,23 @@ public class MainSession {
         readerThread.start();
     }
 
+    private void signalDisconnect(DisconnectPacket disconnect) {
+        if (!running.getAndSet(false)) return;
+        try {
+            session.close();
+        } catch (IOException ex) {
+            LegacyTrace.logError("MAIN", "Failed to close lost session", ex);
+        }
+        try {
+            dispatcher.dispatch(disconnect);
+        } catch (ProtocolException ex) {
+            LegacyTrace.logError("MAIN", "Failed to dispatch disconnect", ex);
+        }
+    }
+
     private void stopReader() {
         running.set(false);
-        if (readerThread != null) {
+        if (readerThread != null && readerThread != Thread.currentThread()) {
             try {
                 readerThread.join(5000);
             } catch (InterruptedException ex) {
@@ -126,6 +138,11 @@ public class MainSession {
     }
 
     public void sendPacket(Packet packet) throws IOException {
-        session.sendPacket(packet);
+        try {
+            session.sendPacket(packet);
+        } catch (IOException ex) {
+            signalDisconnect(new DisconnectPacket(0, "Write failed: " + ex.getMessage()));
+            throw ex;
+        }
     }
 }

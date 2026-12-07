@@ -2,30 +2,52 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory app:title="Misc">
+    <PreferenceCategory app:title="@string/ui_appearance">
+
+        <ListPreference
+            app:key="ui_language"
+            app:title="@string/ui_language"
+            app:entries="@array/interface_language_entries"
+            app:entryValues="@array/interface_language_values"
+            app:defaultValue="auto"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:key="ui_color_scheme"
+            app:title="@string/ui_theme"
+            app:entries="@array/color_scheme_entries"
+            app:entryValues="@array/color_scheme_values"
+            app:defaultValue="auto"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat app:key="ui_auto_status"
+            app:title="@string/auto_status" app:summary="@string/auto_status_summary" app:defaultValue="false" />
 
         <SwitchPreferenceCompat
             app:key="ui_date_splash"
-            app:title="Date on splash screen"
+        app:summary="@string/summary_splash_date"
+            app:title="@string/ui_date_on_splash_screen"
             app:defaultValue="false" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Contact list">
+    <PreferenceCategory app:title="@string/ui_contact_list">
 
         <SwitchPreferenceCompat
             app:key="ui_contact_groups"
-            app:title="Contact groups"
+        app:summary="@string/summary_contact_groups"
+            app:title="@string/ui_contact_groups"
             app:defaultValue="false" />
 
         <SwitchPreferenceCompat
             app:key="ui_hide_offline"
-            app:title="Hide offline"
+        app:summary="@string/summary_hide_offline"
+            app:title="@string/ui_hide_offline"
             app:defaultValue="false" />
 
         <ListPreference
             app:key="ui_sort"
-            app:title="Sort contact list"
+            app:title="@string/ui_sort_contact_list"
             app:entries="@array/sort_entries"
             app:entryValues="@array/sort_values"
             app:defaultValue="last_message"
@@ -33,7 +55,7 @@
 
         <ListPreference
             app:key="ui_sort_direction"
-            app:title="Sort direction"
+            app:title="@string/ui_sort_direction"
             app:entries="@array/sort_direction_entries"
             app:entryValues="@array/sort_direction_values"
             app:defaultValue="desc"
@@ -41,40 +63,23 @@
 
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="Chat">
+    <PreferenceCategory app:title="@string/ui_chat">
 
-        <SwitchPreferenceCompat
-            app:key="ui_small_font"
-            app:title="Small font"
-            app:defaultValue="false" />
+        <ListPreference app:key="ui_chat_texture"
+            app:title="@string/chat_texture" app:dialogTitle="@string/chat_texture"
+            app:entries="@array/chat_texture_entries" app:entryValues="@array/chat_texture_values"
+            app:defaultValue="none" app:useSimpleSummaryProvider="true" />
 
-        <SwitchPreferenceCompat
-            app:key="ui_smileys"
-            app:title="Smileys"
-            app:defaultValue="true" />
 
         <SwitchPreferenceCompat
             app:key="ui_save_history"
-            app:title="Save history"
+            app:title="@string/ui_save_history"
+            app:summary="@string/ui_store_new_messages_on_this_device_turning_this_off_keeps_previously_saved_m"
             app:defaultValue="true" />
 
-        <SwitchPreferenceCompat
-            app:key="ui_fill_history"
-            app:title="Fill from history"
-            app:defaultValue="false" />
-
-        <SwitchPreferenceCompat
-            app:key="ui_win1251"
-            app:title="Win1251 encoding"
-            app:defaultValue="false" />
-
-        <ListPreference
-            app:key="ui_color_scheme"
-            app:title="Theme"
-            app:entries="@array/color_scheme_entries"
-            app:entryValues="@array/color_scheme_values"
-            app:defaultValue="auto"
-            app:useSimpleSummaryProvider="true" />
+        <Preference app:key="ui_clear_account_history"
+            app:title="@string/ui_clear_account_history"
+            app:summary="@string/ui_delete_messages_for_the_active_account" />
 
     </PreferenceCategory>
 

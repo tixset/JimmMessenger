@@ -1,5 +1,6 @@
 package org.jimm.legacy.transport;
 
+import org.jimm.legacy.protocol.DisconnectPacket;
 import org.jimm.legacy.protocol.Packet;
 import org.jimm.legacy.protocol.ProtocolException;
 import org.junit.Assert;
@@ -16,6 +17,8 @@ public class MainSessionDisconnectTest {
         BlockingSession session = new BlockingSession();
         MainSession main = new MainSession(session);
 
+        AtomicBoolean disconnectNotified = new AtomicBoolean(false);
+        main.getDispatcher().setDisconnectHandler(packet -> disconnectNotified.set(true));
         main.connect("host", 5190, 1000);
 
         long started = System.currentTimeMillis();
@@ -24,12 +27,53 @@ public class MainSessionDisconnectTest {
 
         Assert.assertTrue("disconnect() should be quick, took " + tookMs + " ms", tookMs < 1500);
         Assert.assertTrue("close() was not called", session.closeCalled.get());
+        Assert.assertFalse("Explicit disconnect must not trigger reconnect delegates", disconnectNotified.get());
     }
 
-    private static final class BlockingSession extends LegacyIcqSession {
+    @Test
+    public void peerClosureStillNotifiesDisconnectDelegates() throws Exception {
+        BlockingSession session = new BlockingSession();
+        MainSession main = new MainSession(session);
+        CountDownLatch disconnectNotified = new CountDownLatch(1);
+        main.getDispatcher().setDisconnectHandler(packet -> disconnectNotified.countDown());
+        main.connect("host", 5190, 1000);
+        try {
+            Assert.assertTrue(session.readStarted.await(1, TimeUnit.SECONDS));
+            session.close();
+            Assert.assertTrue(disconnectNotified.await(1, TimeUnit.SECONDS));
+        } finally {
+            main.disconnect();
+        }
+    }
+
+    @Test
+    public void serverDisconnectClosesTransportBeforeNotification() throws Exception {
+        BlockingSession session = new BlockingSession() {
+            @Override
+            public Packet readPacket() {
+                return new DisconnectPacket(0, "server disconnected");
+            }
+        };
+        MainSession main = new MainSession(session);
+        CountDownLatch notified = new CountDownLatch(1);
+        AtomicBoolean connectedDuringNotification = new AtomicBoolean(true);
+        main.getDispatcher().setDisconnectHandler(packet -> {
+            connectedDuringNotification.set(main.isConnected());
+            notified.countDown();
+        });
+        main.connect("host", 5190, 1000);
+        try {
+            Assert.assertTrue(notified.await(1, TimeUnit.SECONDS));
+            Assert.assertFalse(connectedDuringNotification.get());
+        } finally {
+            main.disconnect();
+        }
+    }
+
+    private static class BlockingSession extends LegacyIcqSession {
         private final AtomicBoolean connected = new AtomicBoolean(false);
         private final AtomicBoolean closeCalled = new AtomicBoolean(false);
-        private final CountDownLatch readUnblocked = new CountDownLatch(1);
+        private final CountDownLatch readStarted = new CountDownLatch(1);
 
         @Override
         public void connect(String host, int port, int timeoutMs) {
@@ -43,6 +87,7 @@ public class MainSessionDisconnectTest {
 
         @Override
         public Packet readPacket() throws IOException, ProtocolException {
+            readStarted.countDown();
             while (connected.get()) {
                 try {
                     Thread.sleep(20);
@@ -51,7 +96,6 @@ public class MainSessionDisconnectTest {
                     throw new IOException("interrupted", ex);
                 }
             }
-            readUnblocked.countDown();
             throw new IOException("closed");
         }
 

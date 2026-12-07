@@ -5,92 +5,47 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 
-public final class XStatusSpriteProvider {
-    private static final String[] ITEMS = {
-            "None",
-            "Angry",
-            "Duck",
-            "Tired",
-            "Party",
-            "Beer",
-            "Thinking",
-            "Eating",
-            "TV",
-            "Friends",
-            "Coffee",
-            "Music",
-            "Business",
-            "Camera",
-            "Funny",
-            "Phone",
-            "Games",
-            "College",
-            "Shopping",
-            "Sick",
-            "Sleeping",
-            "Surfing",
-            "Internet",
-            "Engineering",
-            "Typing",
-            "Unknown",
-            "PPC",
-            "Mobile",
-            "Man",
-            "WC",
-            "Question",
-            "Way",
-            "Heart",
-            "Cigarette",
-            "Sex",
-            "Search",
-            "Diary"
-    };
+import org.jimm.legacy.protocol.QipXStatus;
 
+public final class XStatusSpriteProvider {
     private static Bitmap[] cache;
 
     private XStatusSpriteProvider() {
     }
 
     public static String[] getItems() {
-        return ITEMS.clone();
-    }
-
-    public static Bitmap getIcon(Context context, int index) {
-        ensureLoaded(context);
-        if (cache == null || index < 0 || index >= cache.length) {
-            return null;
+        QipXStatus[] statuses = QipXStatus.values();
+        String[] items = new String[statuses.length];
+        for (int i = 0; i < statuses.length; i++) {
+            items[i] = statuses[i].label();
         }
-        return cache[index];
+        return items;
     }
 
     public static Bitmap getIconForName(Context context, String xStatus) {
-        return getIcon(context, indexForName(xStatus));
+        QipXStatus status = QipXStatus.fromName(xStatus);
+        if (status == QipXStatus.NONE) {
+            return null;
+        }
+        ensureLoaded(context);
+        return cache[status.ordinal()];
     }
 
-    public static int indexForName(String xStatus) {
-        if (xStatus == null || xStatus.trim().isEmpty()) {
-            return 0;
-        }
-        String normalized = xStatus.trim();
-        for (int i = 0; i < ITEMS.length; i++) {
-            if (ITEMS[i].equalsIgnoreCase(normalized)) {
-                return i;
-            }
-        }
-        return 0;
-    }
-
-    private static void ensureLoaded(Context context) {
+    private static synchronized void ensureLoaded(Context context) {
         if (cache != null) {
             return;
         }
-        cache = new Bitmap[ITEMS.length];
+        QipXStatus[] statuses = QipXStatus.values();
+        cache = new Bitmap[statuses.length];
         Resources resources = context.getResources();
         String packageName = context.getPackageName();
-        for (int i = 0; i < ITEMS.length; i++) {
-            int resId = resources.getIdentifier("xstatus_" + (i + 1), "drawable", packageName);
+        for (QipXStatus status : statuses) {
+            if (status == QipXStatus.NONE) {
+                continue;
+            }
+            int resId = resources.getIdentifier("xstatus_" + status.sprite(), "drawable", packageName);
             if (resId != 0) {
-                cache[i] = BitmapFactory.decodeResource(resources, resId);
+                cache[status.ordinal()] = BitmapFactory.decodeResource(resources, resId);
             }
         }
     }

@@ -4,14 +4,14 @@
 
     <SwitchPreferenceCompat
         app:key="debug_enabled"
-        app:title="Enable debug mode"
-        app:summary="Turns logging on or off completely"
+        app:title="@string/ui_enable_debug_mode"
+        app:summary="@string/ui_turns_logging_on_or_off_completely"
         app:defaultValue="true" />
 
     <ListPreference
         app:key="debug_log_level"
-        app:title="Log level"
-        app:summary="Select minimum log severity"
+        app:title="@string/ui_log_level"
+        app:summary="@string/ui_select_minimum_log_severity"
         app:defaultValue="debug"
         app:dependency="debug_enabled"
         app:entries="@array/debug_log_level_entries"
@@ -20,9 +20,9 @@
 
     <SwitchPreferenceCompat
         app:key="debug_public_log_duplication"
-        app:title="Duplicate logs to public file"
-        app:summary="Keeps a continuously updated public runtime log file"
-        app:defaultValue="true"
+        app:title="@string/ui_duplicate_logs_to_public_file"
+        app:summary="@string/summary_public_logs"
+        app:defaultValue="false"
         app:dependency="debug_enabled" />
 
 </PreferenceScreen>

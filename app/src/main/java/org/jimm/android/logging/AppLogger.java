@@ -48,11 +48,13 @@ public final class AppLogger {
         public final String line;
         public final String tag;
         public final Level level;
+        public final long timestamp;
 
         Entry(String line, String tag, Level level) {
             this.line = line;
             this.tag = tag;
             this.level = level;
+            this.timestamp = System.currentTimeMillis();
         }
     }
 
@@ -82,7 +84,7 @@ public final class AppLogger {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(c);
         enabled = prefs.getBoolean("debug_enabled", true);
         minLevel = parseLevel(prefs.getString("debug_log_level", "debug"));
-        duplicateToPublicFile = prefs.getBoolean("debug_public_log_duplication", true);
+        duplicateToPublicFile = prefs.getBoolean("debug_public_log_duplication", false);
     }
 
     public static boolean isDebugEnabled(Context context) {

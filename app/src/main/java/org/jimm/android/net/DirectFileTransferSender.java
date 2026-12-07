@@ -3,12 +3,12 @@ package org.jimm.android.net;
 import org.jimm.android.logging.AppLogger;
 import org.jimm.android.model.Contact;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 
 final class DirectFileTransferSender {
     private final String selfUin;
@@ -19,19 +19,12 @@ final class DirectFileTransferSender {
         this.contact = contact;
     }
 
-    void sendFile(File file) throws IOException {
-        String targetIp = contact.getDcInternalIp();
-        if (targetIp == null || targetIp.isEmpty()) {
-            targetIp = contact.getDcExternalIp();
-        }
-        if (targetIp == null || targetIp.isEmpty() || contact.getDcPort() <= 0) {
-            throw new IOException("No direct connection address for contact");
-        }
-
-        try (Socket socket = new Socket(targetIp, contact.getDcPort());
+    void sendFile(InputStream source, String name, int size, FileTransferTask task) throws IOException {
+        if (name.getBytes(StandardCharsets.UTF_8).length > 254) throw new IOException("Filename is too long");
+        try (Socket socket = connect(task);
              InputStream in = socket.getInputStream();
-             OutputStream out = socket.getOutputStream();
-             FileInputStream fis = new FileInputStream(file)) {
+             OutputStream out = socket.getOutputStream()) {
+            socket.setSoTimeout(75_000);
 
             int localPort = socket.getLocalPort();
             byte[] localIp = socket.getLocalAddress().getAddress();
@@ -43,36 +36,73 @@ final class DirectFileTransferSender {
             }
             writeDcPacket(out, dword(0x01000000));
 
-            writeDcPacket(out, buildFileInit((int) file.length()));
+            writeDcPacket(out, buildFileInit(size));
             byte[] secondAck = readDcPayload(in);
             if (secondAck.length < 1 || getByte(secondAck, 0) != 0x01) {
                 throw new IOException("Unexpected file init ACK");
             }
 
-            writeDcPacket(out, buildFileStart(file.getName(), (int) file.length()));
-            byte[] startAck = readDcPayload(in);
+            writeDcPacket(out, buildFileStart(name, size));
+            byte[] startAck;
+            try {
+                startAck = readDcPayload(in);
+            } catch (java.io.EOFException ex) {
+                throw new IOException("Recipient declined or connection was lost before acceptance", ex);
+            }
             if (startAck.length < 14 || getByte(startAck, 0) != 0x03 || getByte(startAck, 13) != 0x01) {
                 throw new IOException("Unexpected file start ACK");
             }
 
             byte[] chunk = new byte[2048];
-            int read;
-            while ((read = fis.read(chunk)) >= 0) {
+            task.report(0, size);
+            int lastPercent = 0;
+            for (int remaining = size; remaining > 0;) {
+                task.checkCancelled();
+                int read = source.read(chunk, 0, Math.min(chunk.length, remaining));
+                if (read < 0) throw new IOException("Source file ended before its reported size");
+                if (read == 0) continue;
                 byte[] payload = new byte[1 + read];
                 payload[0] = 0x06;
-                if (read > 0) {
-                    System.arraycopy(chunk, 0, payload, 1, read);
-                }
+                System.arraycopy(chunk, 0, payload, 1, read);
                 writeDcPacket(out, payload);
-                if (read == 0) {
-                    break;
+                remaining -= read;
+                int percent = (int) ((size - (long) remaining) * 100 / size);
+                if (percent != lastPercent) {
+                    task.report(size - remaining, size);
+                    lastPercent = percent;
                 }
             }
         }
     }
 
+    private Socket connect(FileTransferTask task) throws IOException {
+        int port = contact.getDcPort();
+        if (port < 1 || port > 65535) throw new IOException("Contact has no direct file transfer endpoint");
+        IOException failure = new IOException("Contact has no direct file transfer address");
+        String previous = null;
+        for (String address : new String[]{contact.getDcInternalIp(), contact.getDcExternalIp()}) {
+            if (address == null || address.isEmpty() || address.equals("0.0.0.0") || address.equals(previous)) continue;
+            previous = address;
+            Socket socket = new Socket();
+            try {
+                task.setSocket(socket);
+                socket.connect(new InetSocketAddress(address, port), 5_000);
+                return socket;
+            } catch (IOException ex) {
+                try {
+                    socket.close();
+                } catch (IOException closeError) {
+                    ex.addSuppressed(closeError);
+                }
+                task.checkCancelled();
+                failure = ex;
+            }
+        }
+        throw failure;
+    }
+
     private byte[] buildDcInit(int localPort, byte[] localIp) {
-        byte[] dcpacket = new byte[48];
+        byte[] dcpacket = new byte[50];
         int marker = 0;
         dcpacket[marker++] = (byte) 0xFF;
         putDwordLE(dcpacket, marker, 8);
@@ -107,7 +137,7 @@ final class DirectFileTransferSender {
     }
 
     private byte[] buildFileInit(int fileSize) {
-        byte[] nick = (selfUin == null ? "" : selfUin).getBytes();
+        byte[] nick = (selfUin == null ? "" : selfUin).getBytes(StandardCharsets.UTF_8);
         byte[] buf = new byte[17 + 2 + nick.length + 1];
         int marker = 0;
         buf[marker++] = 0x00;
@@ -128,7 +158,7 @@ final class DirectFileTransferSender {
     }
 
     private byte[] buildFileStart(String fileName, int fileSize) {
-        byte[] file = (fileName == null ? "file.bin" : fileName).getBytes();
+        byte[] file = (fileName == null ? "file.bin" : fileName).getBytes(StandardCharsets.UTF_8);
         byte[] buf = new byte[14 + 2 + file.length + 1 + 3];
         int marker = 0;
         buf[marker++] = 0x02;
@@ -163,7 +193,7 @@ final class DirectFileTransferSender {
         int l0 = in.read();
         int l1 = in.read();
         if (l0 < 0 || l1 < 0) {
-            throw new IOException("DC socket closed");
+            throw new java.io.EOFException("DC socket closed");
         }
         int len = (l0 & 0xFF) | ((l1 & 0xFF) << 8);
         byte[] payload = new byte[len];

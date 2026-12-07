@@ -1,95 +1,86 @@
 package org.jimm.android;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.ArrayAdapter;
-import android.widget.ImageButton;
-import android.widget.ImageView;
-import android.widget.ListView;
 import android.widget.TextView;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.Preference;
+import androidx.preference.PreferenceCategory;
+import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.PreferenceScreen;
 
 public class OptionsActivity extends AppCompatActivity {
-    private static final String[] ITEMS = {
-            "Accounts",
-            "Network settings",
-            "Interface settings",
-            "Notification settings",
-            "Sound settings",
-            "Debug settings",
-            "Private lists",
-            "Templates"
-    };
-
-    private static final int[] ICONS = {
-            R.drawable.ic_accounts,
-            R.drawable.ic_network,
-            R.drawable.ic_interface,
-            R.drawable.ic_notification,
-            R.drawable.ic_sound,
-            R.drawable.ic_debug,
-            R.drawable.ic_private,
-            R.drawable.ic_templates
-    };
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_list_screen);
+        setContentView(R.layout.activity_settings);
 
-        TextView title = findViewById(R.id.screenTitle);
-        TextView status = findViewById(R.id.screenStatus);
-        ListView list = findViewById(R.id.screenList);
-        ImageButton backButton = findViewById(R.id.screenBackButton);
-
-        title.setText("Settings");
-        backButton.setOnClickListener(v -> finish());
-        
-        OptionsAdapter adapter = new OptionsAdapter(this, ITEMS, ICONS);
-        list.setAdapter(adapter);
-
-        list.setOnItemClickListener((p, v, pos, id) -> {
-            switch (pos) {
-                case 0: startActivity(new Intent(this, AccountsActivity.class)); break;
-                case 1: startActivity(new Intent(this, NetworkSettingsActivity.class)); break;
-                case 2: startActivity(new Intent(this, InterfaceSettingsActivity.class)); break;
-                case 3: startActivity(new Intent(this, NotificationSettingsActivity.class)); break;
-                case 4: startActivity(new Intent(this, SoundSettingsActivity.class)); break;
-                case 5: startActivity(new Intent(this, DebugSettingsActivity.class)); break;
-                case 6: startActivity(new Intent(this, PrivateListsActivity.class)); break;
-                case 7: startActivity(new Intent(this, TemplatesActivity.class)); break;
-                default: status.setText("Opened: " + ITEMS[pos]); break;
-            }
-        });
+        TextView title = findViewById(R.id.settingsTitle);
+        title.setText(R.string.ui_settings);
+        findViewById(R.id.settingsBackButton).setOnClickListener(v -> finish());
+        if (savedInstanceState == null) {
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.settings_container, new OptionsFragment())
+                    .commit();
+        }
     }
 
-    private class OptionsAdapter extends ArrayAdapter<String> {
-        private final int[] icons;
-        private final LayoutInflater inflater;
+    public static class OptionsFragment extends PreferenceFragmentCompat {
+        @Override
+        public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+            PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(requireContext());
 
-        public OptionsAdapter(OptionsActivity context, String[] items, int[] icons) {
-            super(context, R.layout.menu_list_item, items);
-            this.icons = icons;
-            this.inflater = LayoutInflater.from(context);
+            PreferenceCategory connection = addCategory(screen, R.string.ui_account_and_connection);
+            addPage(connection, R.string.ui_accounts, R.drawable.ic_accounts, AccountsActivity.class);
+            addPage(connection, R.string.ui_network_settings, R.drawable.ic_network, NetworkSettingsActivity.class);
+
+            PreferenceCategory privacy = addCategory(screen, R.string.ui_privacy);
+            addPage(privacy, R.string.ui_private_lists, R.drawable.ic_private, PrivateListsActivity.class);
+            addPage(privacy, R.string.ui_ignore_list, R.drawable.ic_ignore, IgnoreListActivity.class);
+
+            addSection(privacy, PreferenceSectionActivity.Section.AUTHORIZATION, R.drawable.ic_contact_allow);
+            addSection(privacy, PreferenceSectionActivity.Section.FILTERS, R.drawable.ic_ignore);
+
+            PreferenceCategory messaging = addCategory(screen, R.string.settings_look_category);
+            addPage(messaging, R.string.ui_interface_settings, R.drawable.ic_interface, InterfaceSettingsActivity.class);
+            addPage(messaging, R.string.ui_templates, R.drawable.ic_templates, TemplatesActivity.class);
+            PreferenceCategory alerts = addCategory(screen, R.string.ui_alerts);
+            addPage(alerts, R.string.ui_notification_settings, R.drawable.ic_notification, NotificationSettingsActivity.class);
+            addPage(alerts, R.string.ui_sound_settings, R.drawable.ic_sound, SoundSettingsActivity.class);
+
+            addSection(messaging, PreferenceSectionActivity.Section.FILES, R.drawable.ic_send_file);
+
+            PreferenceCategory advanced = addCategory(screen, R.string.ui_advanced);
+            addPage(advanced, R.string.ui_debug_settings, R.drawable.ic_debug, DebugSettingsActivity.class);
+
+            setPreferenceScreen(screen);
         }
 
-        @Override
-        public View getView(int position, View convertView, ViewGroup parent) {
-            if (convertView == null) {
-                convertView = inflater.inflate(R.layout.menu_list_item, parent, false);
-            }
-            
-            TextView text = convertView.findViewById(R.id.menuItemText);
-            ImageView icon = convertView.findViewById(R.id.menuItemIcon);
-            
-            text.setText(ITEMS[position]);
-            icon.setImageResource(icons[position]);
-            
-            return convertView;
+        private PreferenceCategory addCategory(PreferenceScreen screen, int title) {
+            PreferenceCategory category = new PreferenceCategory(requireContext());
+            category.setTitle(title);
+            screen.addPreference(category);
+            return category;
+        }
+
+        private void addSection(PreferenceCategory category, PreferenceSectionActivity.Section section, int icon) {
+            Preference page = new Preference(requireContext());
+            page.setTitle(section.title);
+            page.setIcon(icon);
+            page.setIntent(new Intent(requireContext(), PreferenceSectionActivity.class)
+                    .putExtra(PreferenceSectionActivity.EXTRA_SECTION, section.name()));
+            category.addPreference(page);
+        }
+
+        private void addPage(PreferenceCategory category, int title, int icon,
+                             Class<? extends Activity> destination) {
+            Preference page = new Preference(requireContext());
+            page.setTitle(title);
+            page.setIcon(icon);
+            page.setIntent(new Intent(requireContext(), destination));
+            category.addPreference(page);
         }
     }
 }

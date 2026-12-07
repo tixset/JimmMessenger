@@ -1,8 +1,11 @@
 package org.jimm.android;
 
 import android.os.Bundle;
+import org.jimm.android.ui.UiStatusLabels;
 import android.widget.ImageButton;
 import android.widget.ListView;
+import android.widget.PopupMenu;
+import android.view.View;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -11,7 +14,9 @@ import org.jimm.android.logging.AppLogger;
 import org.jimm.android.net.IcqGateway;
 import org.jimm.android.state.AppState;
 import org.jimm.android.ui.OwnStatusMenu;
+import org.jimm.android.ui.OwnXStatusDialog;
 import org.jimm.android.ui.StatusTextListAdapter;
+import org.jimm.legacy.protocol.SsiPrivacy;
 
 import java.util.Arrays;
 import java.util.List;
@@ -39,7 +44,7 @@ public class StatusSelectActivity extends AppCompatActivity {
         String[] items = getIntent().getStringArrayExtra(EXTRA_ITEMS);
         String mode = getIntent().getStringExtra(EXTRA_MODE);
         if (screenTitle == null) {
-            screenTitle = "Select";
+            screenTitle = getString(R.string.select_item);
         }
         if (items == null) {
             items = new String[0];
@@ -49,11 +54,36 @@ public class StatusSelectActivity extends AppCompatActivity {
         title.setText(screenTitle);
         backButton.setOnClickListener(v -> finish());
         List<String> rows = Arrays.asList(finalItems);
-        StatusTextListAdapter adapter = new StatusTextListAdapter(this, rows, MODE_XSTATUS.equals(mode));
+        String selectedPrivacy = MODE_PRIVATE.equals(mode) ? AppState.get(this).getPrivateStatus() : null;
+        StatusTextListAdapter adapter = new StatusTextListAdapter(this, rows, MODE_XSTATUS.equals(mode), selectedPrivacy);
         list.setAdapter(adapter);
+        if (MODE_XSTATUS.equals(mode) || MODE_STATUS.equals(mode) || OwnStatusMenu.MODE_COMBINED.equals(mode)) {
+            ImageButton menu = findViewById(R.id.screenMenuButton);
+            menu.setVisibility(View.VISIBLE);
+            menu.setImageResource(R.drawable.ic_more_vert);
+            menu.setOnClickListener(this::showStatusOptions);
+        }
+        if (MODE_PRIVATE.equals(mode)) {
+            status.setText(UiStatusLabels.privacy(this, SsiPrivacy.Mode.fromLabel(AppState.get(this).getPrivateStatus())));
+        }
         list.setOnItemClickListener((p, v, pos, id) -> {
             String selected = finalItems[pos];
             if (OwnStatusMenu.isSeparator(selected)) {
+                return;
+            }
+
+            if (MODE_PRIVATE.equals(mode) || (OwnStatusMenu.MODE_COMBINED.equals(mode)
+                    && OwnStatusMenu.HIDE_FROM_EVERYONE.equals(selected))) {
+                String label = MODE_PRIVATE.equals(mode) ? selected : SsiPrivacy.Mode.NOBODY.label();
+                pushPrivateStatus(list, status, label);
+                return;
+            }
+
+            if (MODE_XSTATUS.equals(mode)) {
+                OwnXStatusDialog.select(this, selected, () -> {
+                    adapter.notifyDataSetChanged();
+                    pushStatusToServer(status, UiStatusLabels.extended(this, selected), false);
+                });
                 return;
             }
 
@@ -65,35 +95,75 @@ public class StatusSelectActivity extends AppCompatActivity {
                 if (MODE_STATUS.equals(mode)) {
                     state.setStatus(selected);
                     shouldSync = true;
-                } else if (MODE_XSTATUS.equals(mode)) {
-                    state.setXStatus(selected);
-                    shouldSync = true;
-                } else if (MODE_PRIVATE.equals(mode)) {
-                    state.setPrivateStatus(selected);
                 }
                 state.save(this);
             }
-            status.setText("Selected: " + selected);
-            if (shouldSync || MODE_STATUS.equals(mode) || MODE_XSTATUS.equals(mode)) {
-                pushStatusToServer(status, selected);
+            adapter.notifyDataSetChanged();
+            status.setText(getString(R.string.status_selected, UiStatusLabels.presence(this, selected)));
+            if (shouldSync) {
+                pushStatusToServer(status, getString(R.string.status_selected, UiStatusLabels.presence(this, selected)), true);
             }
         });
     }
 
-    private void pushStatusToServer(TextView statusView, String selected) {
+    private void showStatusOptions(View anchor) {
+        AppState state = AppState.get(this);
+        PopupMenu options = new PopupMenu(this, anchor);
+        options.getMenu().add(R.string.show_birthday_balloon).setCheckable(true).setChecked(state.isBirthdayBalloonEnabled());
+        options.setOnMenuItemClickListener(item -> {
+            boolean enabled = !item.isChecked();
+            state.setBirthdayBalloonEnabled(enabled);
+            state.save(this);
+            pushStatusToServer(findViewById(R.id.screenStatus),
+                    enabled ? getString(R.string.birthday_enabled) : getString(R.string.birthday_disabled), true);
+            return true;
+        });
+        options.show();
+    }
+
+    private void pushPrivateStatus(ListView list, TextView status, String label) {
+        list.setEnabled(false);
+        status.setText(R.string.ui_updating_server_privacy);
+        new Thread(() -> {
+            try {
+                IcqGateway.get(this).changePrivateStatus(label);
+                runOnUiThread(() -> {
+                    android.widget.Toast.makeText(this, R.string.ui_server_privacy_confirmed, android.widget.Toast.LENGTH_SHORT).show();
+                    finish();
+                });
+            } catch (Exception ex) {
+                AppLogger.logError("PRIV", "Could not update private status", ex);
+                runOnUiThread(() -> {
+                    list.setEnabled(true);
+                    status.setText(getString(R.string.privacy_update_error, UiErrors.describe(this, ex)));
+                });
+            }
+        }, "privacy-status").start();
+    }
+
+    private int statusRequest;
+
+    private void pushStatusToServer(TextView statusView, String success, boolean verifyStatus) {
+        int request = ++statusRequest;
         new Thread(() -> {
             try {
                 IcqGateway gateway = IcqGateway.get(this);
                 if (gateway.isConnected()) {
-                    gateway.refreshStatus();
+                    gateway.refreshStatus(result -> runOnUiThread(() -> {
+                        if (request == statusRequest && !isFinishing() && !isDestroyed()) {
+                            statusView.setText(success + " · " + result.text(this));
+                        }
+                    }), verifyStatus);
+                } else {
+                    runOnUiThread(() -> {
+                        if (request != statusRequest) return;
+                        statusView.setText(success);
+                        finish();
+                    });
                 }
-                runOnUiThread(() -> {
-                    statusView.setText("Selected: " + selected);
-                    finish();
-                });
             } catch (Exception ex) {
                 AppLogger.logError("STATUS", "Failed to sync status to server", ex);
-                runOnUiThread(() -> statusView.setText("Status sync failed: " + ex.getMessage()));
+                runOnUiThread(() -> statusView.setText(getString(R.string.status_sync_error, UiErrors.describe(this, ex))));
             }
         }, "status-sync").start();
     }

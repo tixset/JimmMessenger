@@ -3,9 +3,14 @@ package org.jimm.android.state;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import androidx.preference.PreferenceManager;
+
 import org.jimm.android.logging.AppLogger;
 import org.jimm.android.model.ChatMessage;
 import org.jimm.android.model.Contact;
+import org.jimm.legacy.protocol.OscarClient;
+import org.jimm.legacy.protocol.QipXStatus;
+import org.jimm.legacy.protocol.SsiPrivacy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,15 +22,31 @@ public final class AppState {
 
     private static AppState instance;
 
+    private final Context appContext;
+    private final SharedPreferences preferences;
+    private String storageScope = "";
+    private final java.util.Map<String, Long> clearedConversations = new java.util.HashMap<>();
     private boolean connected;
     private String server = "";
     private String currentUin = "";
     private String status = "Online";
+    private boolean automaticAway;
     private String xStatus = "None";
-    private String privateStatus = "Visible to all";
+    private String ownXStatusText = "";
+    private boolean birthdayBalloon;
+    private String privateStatus = SsiPrivacy.Mode.DEFAULT.label();
     private long trafficSent;
     private long trafficReceived;
 
+    public record ContactGroup(int id, String name) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    private final List<ContactGroup> groups = new ArrayList<>();
+    private String rosterScope = "";
     private final List<Contact> contacts = new ArrayList<>();
     private final List<String> templates = new ArrayList<>();
     private final List<ChatMessage> messages = new ArrayList<>();
@@ -33,15 +54,48 @@ public final class AppState {
     private final List<String> invisibleList = new ArrayList<>();
     private final List<String> ignoreList = new ArrayList<>();
 
-    private AppState() {
+    private AppState(Context context) {
+        appContext = context.getApplicationContext();
+        preferences = PreferenceManager.getDefaultSharedPreferences(appContext);
     }
 
     public static synchronized AppState get(Context context) {
         if (instance == null) {
-            instance = new AppState();
-            instance.load(context.getApplicationContext());
+            instance = new AppState(context);
+            String uin = instance.preferences.getString("acc_uin", "").trim();
+            instance.storageScope = scopeFor(instance.appContext, uin);
+            instance.load(instance.appContext);
         }
         return instance;
+    }
+
+    // Keep legacy state and history with the account that first opens them after upgrading.
+    private static String scopeFor(Context context, String uin) {
+        SharedPreferences legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String owner = legacy.getString("legacyAccountUin", "");
+        if (uin.isEmpty()) return owner.isEmpty() ? "" : "signed_out";
+        if (owner.isEmpty()) {
+            legacy.edit().putString("legacyAccountUin", uin).apply();
+            return "";
+        }
+        return owner.equals(uin) ? "" : uin;
+    }
+
+    public synchronized void selectAccount(Context context, String uin) {
+        String scope = scopeFor(context, uin);
+        if (!scope.equals(storageScope)) {
+            save(context);
+            storageScope = scope;
+            load(context);
+        }
+        connected = false;
+        currentUin = "";
+        server = "";
+    }
+
+    private SharedPreferences statePreferences(Context context) {
+        return context.getSharedPreferences(storageScope.isEmpty() ? PREFS : PREFS + "_" + storageScope,
+                Context.MODE_PRIVATE);
     }
 
     public synchronized boolean isConnected() {
@@ -69,11 +123,19 @@ public final class AppState {
     }
 
     public synchronized String getStatus() {
-        return status;
+        return automaticAway ? "Away" : status;
     }
 
     public synchronized void setStatus(String status) {
         this.status = status;
+        automaticAway = false;
+    }
+
+    public synchronized boolean setAutomaticAway(boolean away) {
+        if (away && !"Online".equalsIgnoreCase(status)) return false;
+        if (automaticAway == away) return false;
+        automaticAway = away;
+        return true;
     }
 
     public synchronized String getXStatus() {
@@ -82,6 +144,22 @@ public final class AppState {
 
     public synchronized void setXStatus(String xStatus) {
         this.xStatus = xStatus;
+    }
+
+    public synchronized String getOwnXStatusText() {
+        return ownXStatusText;
+    }
+
+    public synchronized void setOwnXStatusText(String text) {
+        ownXStatusText = text;
+    }
+
+    public synchronized boolean isBirthdayBalloonEnabled() {
+        return birthdayBalloon;
+    }
+
+    public synchronized void setBirthdayBalloonEnabled(boolean enabled) {
+        birthdayBalloon = enabled;
     }
 
     public synchronized String getPrivateStatus() {
@@ -117,6 +195,48 @@ public final class AppState {
         return new ArrayList<>(contacts);
     }
 
+    public synchronized List<ContactGroup> getContactGroups() {
+        return new ArrayList<>(groups);
+    }
+
+    public synchronized String getRosterScope() {
+        return rosterScope;
+    }
+
+    public synchronized void replaceServerRoster(String scope, List<ContactGroup> serverGroups,
+                                                 List<Contact> serverContacts) {
+        if (!rosterScope.isEmpty() && !rosterScope.equals(scope)) {
+            contacts.clear();
+        }
+        rosterScope = scope;
+        groups.clear();
+        groups.addAll(serverGroups);
+        java.util.Set<String> serverUins = new java.util.HashSet<>();
+        for (Contact contact : serverContacts) {
+            serverUins.add(contact.getUin());
+            confirmRosterContact(contact);
+        }
+        contacts.removeIf(contact -> contact.getServerItemId() > 0
+                && !serverUins.contains(contact.getUin()));
+    }
+
+    public synchronized void addContactGroup(ContactGroup group) {
+        groups.add(group);
+    }
+
+    public synchronized void renameContactGroup(int id, String name) {
+        for (int i = 0; i < groups.size(); i++) {
+            if (groups.get(i).id() == id) {
+                groups.set(i, new ContactGroup(id, name));
+                break;
+            }
+        }
+    }
+
+    public synchronized void removeContactGroup(int id) {
+        groups.removeIf(group -> group.id() == id);
+    }
+
     public synchronized Contact findContact(String uin) {
         for (Contact c : contacts) {
             if (c.getUin().equals(uin)) {
@@ -130,6 +250,19 @@ public final class AppState {
         if (findContact(contact.getUin()) == null) {
             contacts.add(contact);
         }
+    }
+
+    public synchronized void confirmRosterContact(Contact contact) {
+        Contact existing = findContact(contact.getUin());
+        if (existing == null) {
+            contacts.add(contact);
+            return;
+        }
+
+        existing.setName(contact.getName());
+        existing.setAuthorized(contact.isAuthorized());
+        existing.setServerGroupId(contact.getServerGroupId());
+        existing.setServerItemId(contact.getServerItemId());
     }
 
     public synchronized void removeContact(String uin) {
@@ -158,64 +291,206 @@ public final class AppState {
     }
 
     public synchronized List<ChatMessage> getMessagesFor(String uin) {
+        return getMessagesFor(uin, -1);
+    }
+
+    public synchronized List<ChatMessage> getMessagesFor(String uin, int limit) {
         List<ChatMessage> out = new ArrayList<>();
-        for (ChatMessage m : messages) {
-            if (m.getContactUin().equals(uin)) {
-                out.add(m);
-            }
+        var rows = history().recent(storageScope, uin, limit);
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            out.add(rows.get(i).toMessage());
         }
+        for (ChatMessage message : messages) {
+            if (message.getContactUin().equals(uin)) out.add(message);
+        }
+        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
+        if (limit >= 0 && out.size() > limit) return new ArrayList<>(out.subList(out.size() - limit, out.size()));
         return out;
     }
 
-    public synchronized long getLastMessageTimestamp(String uin) {
-        long lastTs = 0L;
-        for (ChatMessage m : messages) {
-            if (m.getContactUin().equals(uin) && m.getTimestamp() > lastTs) {
-                lastTs = m.getTimestamp();
-            }
+    public synchronized List<ChatMessage> searchMessages(String scope, String uin, String text, int limit) {
+        if (!storageScope.equals(scope)) return Collections.emptyList();
+        String query = text.toLowerCase(java.util.Locale.ROOT);
+        List<ChatMessage> out = new ArrayList<>();
+        var rows = uin == null ? history().searchAll(storageScope, query, limit)
+                : history().search(storageScope, uin, query, limit);
+        for (var row : rows) out.add(row.toMessage());
+        for (ChatMessage message : messages) {
+            if ((uin == null || message.getContactUin().equals(uin))
+                    && message.getText().toLowerCase(java.util.Locale.ROOT).contains(query)) out.add(message);
         }
-        return lastTs;
+        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp).reversed());
+        return out.size() <= limit ? out : new ArrayList<>(out.subList(0, limit));
     }
 
-    public synchronized void addMessage(ChatMessage message) {
-        messages.add(message);
-        if (!message.isIncoming()) {
-            addTrafficSent(message.getText().length());
-        } else {
-            addTrafficReceived(message.getText().length());
+    public synchronized List<ChatMessage> getMessageContext(String scope, String peer, String id, int radius) {
+        List<ChatMessage> result = new ArrayList<>();
+        if (!storageScope.equals(scope)) return result;
+        var stored = history().find(scope, peer, id);
+        ChatMessage anchor = stored == null ? null : stored.toMessage();
+        if (anchor == null) {
+            for (ChatMessage message : messages) {
+                if (peer.equals(message.getContactUin()) && id.equals(message.getId())) {
+                    anchor = message;
+                    break;
+                }
+            }
         }
+        if (anchor == null) return result;
+        long time = anchor.getTimestamp();
+        var before = new ArrayList<ChatMessage>();
+        var after = new ArrayList<ChatMessage>();
+        for (var row : history().before(scope, peer, id, time, radius + 1)) {
+            if (!id.equals(row.id)) before.add(row.toMessage());
+        }
+        for (var row : history().after(scope, peer, time, radius)) after.add(row.toMessage());
+        for (ChatMessage message : messages) {
+            if (peer.equals(message.getContactUin()) && !id.equals(message.getId())) {
+                (message.getTimestamp() <= time ? before : after).add(message);
+            }
+        }
+        var ascending = java.util.Comparator.comparingLong(ChatMessage::getTimestamp);
+        before.sort(ascending);
+        after.sort(ascending);
+        result.addAll(before.subList(Math.max(0, before.size() - radius), before.size()));
+        result.add(anchor);
+        result.addAll(after.subList(0, Math.min(radius, after.size())));
+        return result;
+    }
+
+    private static final long DAY_MS = 86_400_000L;
+    private long nextHistoryPrune;
+
+    public synchronized int historyRetentionDays() {
+        return statePreferences(appContext).getInt("historyRetentionDays", 0);
+    }
+
+    public synchronized void setHistoryRetentionDays(int days, String expectedScope) {
+        if (!storageScope.equals(expectedScope)) return;
+        statePreferences(appContext).edit().putInt("historyRetentionDays", days).apply();
+        nextHistoryPrune = 0;
+        pruneHistory();
+    }
+
+    private void pruneHistory() {
+        long now = System.currentTimeMillis();
+        if (now < nextHistoryPrune) return;
+        int days = historyRetentionDays();
+        if (days > 0) history().prune(storageScope, now - days * DAY_MS);
+        nextHistoryPrune = now + DAY_MS;
+    }
+
+    public synchronized java.util.Map<String, Long> getLastMessageTimestamps() {
+        java.util.Map<String, Long> timestamps = new java.util.HashMap<>();
+        for (var row : history().last(storageScope)) timestamps.put(row.peer, row.timestamp);
+        for (ChatMessage message : messages) {
+            timestamps.merge(message.getContactUin(), message.getTimestamp(), Math::max);
+        }
+        return timestamps;
+    }
+
+    public synchronized String historyScope() { return storageScope; }
+
+    public synchronized void addMessage(ChatMessage message) {
+        if (saveHistoryEnabled()) {
+            history().put(HistoryDatabase.Message.from(storageScope, message));
+            pruneHistory();
+        }
+        else messages.add(message);
+        if (message.isIncoming()) addTrafficReceived(message.getText().length());
+        else addTrafficSent(message.getText().length());
+    }
+
+    public synchronized ChatMessage.Delivery currentDelivery(String id) {
+        for (ChatMessage message : messages) {
+            if (message.getId().equals(id)) return message.getDelivery();
+        }
+        return ChatMessage.Delivery.restore(history().delivery(storageScope, id));
+    }
+
+    public synchronized void updateDelivery(String scope, ChatMessage message, ChatMessage.Delivery delivery) {
+        message.setDelivery(delivery);
+        history().updateDelivery(scope, message.getId(), delivery.name());
+        if (!scope.equals(storageScope)) return;
+        for (ChatMessage transientMessage : messages) {
+            if (transientMessage.getId().equals(message.getId())) transientMessage.setDelivery(delivery);
+        }
+    }
+
+    public synchronized java.util.Set<String> getUnreadPeers() {
+        var peers = new java.util.HashSet<>(history().unreadPeers(storageScope));
+        for (ChatMessage message : messages) {
+            if (message.isIncoming() && !message.isRead()) peers.add(message.getContactUin());
+        }
+        return peers;
     }
 
     public synchronized List<ChatMessage> getUnreadMessages() {
         List<ChatMessage> out = new ArrayList<>();
-        for (ChatMessage m : messages) {
-            if (m.isIncoming() && !m.isRead()) {
-                out.add(m);
-            }
+        for (var row : history().unread(storageScope)) out.add(row.toMessage());
+        for (ChatMessage message : messages) {
+            if (message.isIncoming() && !message.isRead()) out.add(message);
         }
+        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
         return out;
     }
 
     public synchronized void markContactMessagesRead(String uin) {
-        for (ChatMessage m : messages) {
-            if (m.getContactUin().equals(uin) && m.isIncoming()) {
-                m.setRead(true);
-            }
+        history().markRead(storageScope, uin);
+        for (ChatMessage message : messages) {
+            if (message.getContactUin().equals(uin) && message.isIncoming()) message.setRead(true);
         }
+    }
+
+    public record LocalDataSummary(long messages, int contacts, int groups) {}
+
+    public synchronized LocalDataSummary localDataSummary() {
+        return new LocalDataSummary(history().countAccount(storageScope) + messages.size(), contacts.size(), groups.size());
+    }
+
+    public synchronized void clearLocalAccountData(Context context) {
+        history().clearAccount(storageScope);
+        HistoryStore.removeImportedFiles(context, storageScope);
+        messages.clear();
+        contacts.clear();
+        groups.clear();
+        visibleList.clear();
+        invisibleList.clear();
+        rosterScope = "";
+        currentUin = "";
+        server = "";
+        connected = false;
+        save(context);
+    }
+
+    public synchronized boolean clearAccountHistory(String expectedScope) {
+        if (!storageScope.equals(expectedScope)) return false;
+        history().clearAccount(storageScope);
+        messages.clear();
+        return true;
     }
 
     public synchronized void clearMessagesFor(String uin) {
-        messages.removeIf(m -> m.getContactUin().equals(uin));
+        history().clear(storageScope, uin);
+        messages.removeIf(message -> message.getContactUin().equals(uin));
+        clearedConversations.put(storageScope + "/" + uin, android.os.SystemClock.elapsedRealtimeNanos());
     }
 
-    public synchronized void removeMessage(ChatMessage target) {
-        if (target == null) {
-            return;
-        }
-        messages.removeIf(m -> m.getTimestamp() == target.getTimestamp()
-                && m.isIncoming() == target.isIncoming()
-                && same(m.getContactUin(), target.getContactUin())
-                && same(m.getText(), target.getText()));
+    public synchronized boolean clearedSinceReceipt(String uin, long receivedAt) {
+        Long clearedAt = clearedConversations.get(storageScope + "/" + uin);
+        return clearedAt != null && receivedAt <= clearedAt;
+    }
+
+    public synchronized void removeMessage(ChatMessage message) {
+        if (message == null) return;
+        history().remove(storageScope, message.getId());
+        messages.removeIf(row -> row.getId().equals(message.getId()));
+    }
+
+    private HistoryDatabase.Messages history() { return HistoryDatabase.get(appContext).messages(); }
+
+    private boolean saveHistoryEnabled() {
+        return preferences.getBoolean("ui_save_history", true);
     }
 
     public synchronized List<String> getVisibleList() {
@@ -230,28 +505,33 @@ public final class AppState {
         return new ArrayList<>(ignoreList);
     }
 
-    public synchronized void addToVisible(String uin) {
-        addUnique(visibleList, uin);
+    public synchronized void replacePrivacyLists(List<String> visible, List<String> invisible) {
+        visibleList.clear();
+        visibleList.addAll(visible);
+        invisibleList.clear();
+        invisibleList.addAll(invisible);
     }
 
-    public synchronized void addToInvisible(String uin) {
-        addUnique(invisibleList, uin);
+    public synchronized void setPrivacyListMember(SsiPrivacy.Rule rule, String uin, boolean add) {
+        List<String> list = rule == SsiPrivacy.Rule.VISIBLE ? visibleList : invisibleList;
+        if (add) {
+            addUnique(list, uin);
+        } else {
+            list.remove(uin);
+        }
     }
 
-    public synchronized void addToIgnore(String uin) {
-        addUnique(ignoreList, uin);
+    public synchronized boolean isIgnored(String uin) {
+        return ignoreList.contains(uin);
     }
 
-    public synchronized void removeFromVisible(String uin) {
-        visibleList.remove(uin);
-    }
-
-    public synchronized void removeFromInvisible(String uin) {
-        invisibleList.remove(uin);
-    }
-
-    public synchronized void removeFromIgnore(String uin) {
-        ignoreList.remove(uin);
+    public synchronized void setIgnored(String uin, boolean ignored) {
+        if (ignored) {
+            addUnique(ignoreList, uin);
+        } else {
+            ignoreList.remove(uin);
+        }
+        save(appContext);
     }
 
     private static void addUnique(List<String> list, String value) {
@@ -268,7 +548,7 @@ public final class AppState {
     }
 
     public synchronized void save(Context context) {
-        SharedPreferences sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences sp = statePreferences(context);
         SharedPreferences.Editor e = sp.edit();
 
         e.putBoolean("connected", connected);
@@ -276,49 +556,71 @@ public final class AppState {
         e.putString("currentUin", currentUin);
         e.putString("status", status);
         e.putString("xStatus", xStatus);
+        e.putString("ownXStatusText", ownXStatusText);
+        e.putBoolean("birthdayBalloon", birthdayBalloon);
         e.putString("privateStatus", privateStatus);
         e.putLong("trafficSent", trafficSent);
         e.putLong("trafficReceived", trafficReceived);
         e.putString("contacts", encodeContacts(contacts));
+        e.putString("rosterScope", rosterScope);
+        List<String> encodedGroups = new ArrayList<>();
+        for (ContactGroup group : groups) {
+            encodedGroups.add(group.id() + ":" + group.name());
+        }
+        e.putString("contactGroups", encodeList(encodedGroups));
         e.putString("templates", encodeList(templates));
-        e.putString("messages", "");
         e.putString("visibleList", encodeList(visibleList));
         e.putString("invisibleList", encodeList(invisibleList));
         e.putString("ignoreList", encodeList(ignoreList));
 
         e.apply();
-        HistoryStore.saveAll(context.getApplicationContext(), messages);
     }
 
     private synchronized void load(Context context) {
-        SharedPreferences sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences sp = statePreferences(context);
 
         connected = sp.getBoolean("connected", false);
         server = sp.getString("server", "");
         currentUin = sp.getString("currentUin", "");
         status = sp.getString("status", "Online");
-        xStatus = sp.getString("xStatus", "None");
-        privateStatus = sp.getString("privateStatus", "Visible to all");
+        automaticAway = false;
+        xStatus = QipXStatus.fromName(sp.getString("xStatus", "None")).label();
+        ownXStatusText = sp.getString("ownXStatusText", "");
+        birthdayBalloon = sp.getBoolean("birthdayBalloon", false);
+        try {
+            privateStatus = SsiPrivacy.Mode.fromLabel(sp.getString("privateStatus", null)).label();
+        } catch (IllegalArgumentException ex) {
+            privateStatus = SsiPrivacy.Mode.DEFAULT.label();
+        }
         trafficSent = sp.getLong("trafficSent", 0L);
         trafficReceived = sp.getLong("trafficReceived", 0L);
 
         contacts.clear();
         contacts.addAll(decodeContacts(sp.getString("contacts", "")));
+        rosterScope = sp.getString("rosterScope", "");
+        groups.clear();
+        for (String encoded : decodeList(sp.getString("contactGroups", ""))) {
+            int separator = encoded.indexOf(':');
+            if (separator > 0) {
+                groups.add(new ContactGroup(Integer.parseInt(encoded.substring(0, separator)),
+                        encoded.substring(separator + 1)));
+            }
+        }
         templates.clear();
         templates.addAll(decodeList(sp.getString("templates", "")));
         if (templates.isEmpty()) {
             Collections.addAll(templates, "Hello!", "How are you?", "I will reply later.");
         }
         messages.clear();
-        List<ChatMessage> fromFiles = HistoryStore.loadAll(context.getApplicationContext());
-        if (!fromFiles.isEmpty()) {
-            messages.addAll(fromFiles);
-        } else {
-            messages.addAll(decodeMessages(sp.getString("messages", "")));
-            if (!messages.isEmpty()) {
-                HistoryStore.saveAll(context.getApplicationContext(), messages);
-            }
-        }
+        HistoryDatabase.get(context).importOnce(storageScope, () -> {
+            List<ChatMessage> fromFiles = HistoryStore.loadAll(context, storageScope);
+            return fromFiles == null ? decodeMessages(sp.getString("messages", "")) : fromFiles;
+        });
+        HistoryStore.removeImportedFiles(context, storageScope);
+        if (sp.contains("messages")) sp.edit().remove("messages").apply();
+        history().recoverInterrupted(storageScope);
+        nextHistoryPrune = 0;
+        pruneHistory();
         visibleList.clear();
         visibleList.addAll(decodeList(sp.getString("visibleList", "")));
         invisibleList.clear();
@@ -346,7 +648,9 @@ public final class AppState {
                     .append(c.getDcProtocol()).append("|")
                     .append(c.getDcType()).append("|")
                     .append(escape(c.getDcInternalIp())).append("|")
-                    .append(escape(c.getDcExternalIp()));
+                    .append(escape(c.getDcExternalIp())).append("|")
+                    .append(c.getClient().name()).append("|")
+                    .append(escape(c.getProfileBirthday()));
         }
         return b.toString();
     }
@@ -371,7 +675,9 @@ public final class AppState {
                 boolean authorized = p.length < 4 + shift || "1".equals(p[3 + shift]);
                 int groupId = parseIntSafe(p, 4 + shift, 1);
                 int itemId = parseIntSafe(p, 5 + shift, 0);
-                Contact c = new Contact(unescape(p[0]), unescape(p[1]), unescape(p[2]), authorized, groupId, itemId);
+                String uin = unescape(p[0]);
+                Contact c = new Contact(uin, Contact.legacyDisplayName(uin, unescape(p[1])),
+                        unescape(p[2]), authorized, groupId, itemId);
                 c.setXStatus(xStatus);
                 c.setXStatusText(xStatusText);
                 c.setDcPort(parseIntSafe(p, 6 + shift, 0));
@@ -380,6 +686,8 @@ public final class AppState {
                 c.setDcType(parseIntSafe(p, 9 + shift, 0));
                 c.setDcInternalIp(unescape(parseStringSafe(p, 10 + shift)));
                 c.setDcExternalIp(unescape(parseStringSafe(p, 11 + shift)));
+                c.setClient(OscarClient.fromStoredValue(parseStringSafe(p, 12 + shift)));
+                c.setProfileBirthday(unescape(parseStringSafe(p, 13 + shift)));
                 out.add(c);
             }
         }
@@ -405,21 +713,6 @@ public final class AppState {
         }
     }
 
-    private static String encodeMessages(List<ChatMessage> messages) {
-        StringBuilder b = new StringBuilder();
-        for (ChatMessage m : messages) {
-            if (b.length() > 0) {
-                b.append("\n");
-            }
-            b.append(escape(m.getContactUin())).append("|")
-                    .append(escape(m.getText())).append("|")
-                    .append(m.getTimestamp()).append("|")
-                    .append(m.isIncoming() ? "1" : "0").append("|")
-                    .append(m.isRead() ? "1" : "0");
-        }
-        return b.toString();
-    }
-
     private static List<ChatMessage> decodeMessages(String raw) {
         List<ChatMessage> out = new ArrayList<>();
         if (raw == null || raw.isEmpty()) {
@@ -437,8 +730,8 @@ public final class AppState {
                     ts = System.currentTimeMillis();
                 }
                 out.add(new ChatMessage(
-                        unescape(p[0]),
-                        unescape(p[1]),
+                        HistoryStore.unescape(p[0]),
+                        HistoryStore.unescape(p[1]),
                         ts,
                         "1".equals(p[3]),
                         "1".equals(p[4])

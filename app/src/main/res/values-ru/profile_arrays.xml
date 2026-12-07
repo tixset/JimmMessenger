@@ -1,0 +1,112 @@
+<resources>
+    <string-array name="icq_languages">
+        <item>Арабский</item>
+        <item>Бходжпури</item>
+        <item>Болгарский</item>
+        <item>Бирманский</item>
+        <item>Кантонский</item>
+        <item>Каталанский</item>
+        <item>Китайский</item>
+        <item>Хорватский</item>
+        <item>Чешский</item>
+        <item>Датский</item>
+        <item>Нидерландский</item>
+        <item>Английский</item>
+        <item>Эсперанто</item>
+        <item>Эстонский</item>
+        <item>Фарси</item>
+        <item>Финский</item>
+        <item>Французский</item>
+        <item>Гэльский</item>
+        <item>Немецкий</item>
+        <item>Греческий</item>
+        <item>Иврит</item>
+        <item>Хинди</item>
+        <item>Венгерский</item>
+        <item>Исландский</item>
+        <item>Индонезийский</item>
+        <item>Итальянский</item>
+        <item>Японский</item>
+        <item>Кхмерский</item>
+        <item>Корейский</item>
+        <item>Лаосский</item>
+        <item>Латышский</item>
+        <item>Литовский</item>
+        <item>Малайский</item>
+        <item>Норвежский</item>
+        <item>Польский</item>
+        <item>Португальский</item>
+        <item>Румынский</item>
+        <item>Русский</item>
+        <item>Сербский</item>
+        <item>Словацкий</item>
+        <item>Словенский</item>
+        <item>Сомалийский</item>
+        <item>Испанский</item>
+        <item>Суахили</item>
+        <item>Шведский</item>
+        <item>Тагальский</item>
+        <item>Татарский</item>
+        <item>Тайский</item>
+        <item>Турецкий</item>
+        <item>Украинский</item>
+        <item>Урду</item>
+        <item>Вьетнамский</item>
+        <item>Идиш</item>
+        <item>Йоруба</item>
+        <item>Африкаанс</item>
+        <item>Боснийский</item>
+        <item>Персидский</item>
+        <item>Албанский</item>
+        <item>Армянский</item>
+        <item>Панджаби</item>
+        <item>Чаморро</item>
+        <item>Монгольский</item>
+        <item>Путунхуа</item>
+        <item>Тайваньский</item>
+        <item>Македонский</item>
+        <item>Синдхи</item>
+        <item>Валлийский</item>
+        <item>Азербайджанский</item>
+        <item>Курдский</item>
+        <item>Гуджарати</item>
+        <item>Тамильский</item>
+        <item>Белорусский</item>
+    </string-array>
+    <string-array name="icq_occupations">
+        <item>Академическая сфера</item>
+        <item>Администрирование</item>
+        <item>Искусство и развлечения</item>
+        <item>Учащийся колледжа</item>
+        <item>Компьютеры</item>
+        <item>Общественная и социальная работа</item>
+        <item>Образование</item>
+        <item>Инженерия</item>
+        <item>Финансовые услуги</item>
+        <item>Государственная служба</item>
+        <item>Учащийся средней школы</item>
+        <item>Домашнее хозяйство</item>
+        <item>Помощь пользователям ICQ</item>
+        <item>Юриспруденция</item>
+        <item>Управление</item>
+        <item>Производство</item>
+        <item>Медицина и здравоохранение</item>
+        <item>Военная служба</item>
+        <item>Неправительственная организация</item>
+        <item>Профессиональные услуги</item>
+        <item>Розничная торговля</item>
+        <item>На пенсии</item>
+        <item>Наука и исследования</item>
+        <item>Спорт</item>
+        <item>Техническая работа</item>
+        <item>Студент университета</item>
+        <item>Веб-разработка</item>
+        <item>Другие услуги</item>
+    </string-array>
+    <string-array name="debug_log_level_entries">
+        <item>Отладка</item>
+        <item>Информация</item>
+        <item>Предупреждения</item>
+        <item>Ошибки</item>
+    </string-array>
+</resources>

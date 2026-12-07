@@ -9,72 +9,90 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.Socket;
 
 public class FlapSocketTransport {
-    private Socket socket;
+    private final ProxyTunnel proxy;
+    private volatile Socket socket;
+
+    public java.net.InetAddress getLocalAddress() {
+        Socket current = socket;
+        return current == null ? null : current.getLocalAddress();
+    }
+
     private InputStream input;
     private OutputStream output;
 
+    public FlapSocketTransport() {
+        this(ProxyTunnel.DIRECT);
+    }
+
+    public FlapSocketTransport(ProxyTunnel proxy) {
+        this.proxy = proxy;
+    }
+
     public void connect(String host, int port, int timeoutMs) throws IOException {
         LegacyTrace.log("TRANSPORT", "connect(" + host + ":" + port + ", timeoutMs=" + timeoutMs + ")");
-        close();
-        socket = new Socket();
-        socket.connect(new InetSocketAddress(host, port), timeoutMs);
-        socket.setTcpNoDelay(true);
-        input = socket.getInputStream();
-        output = socket.getOutputStream();
+        Socket raw;
+        synchronized (this) {
+            close();
+            raw = new Socket(Proxy.NO_PROXY);
+            socket = raw;
+        }
+        try {
+            Socket tunnel = proxy.open(raw, host, port, timeoutMs);
+            synchronized (this) {
+                if (socket != raw || raw.isClosed()) {
+                    throw new IOException("Connection cancelled");
+                }
+                tunnel.setTcpNoDelay(true);
+                tunnel.setKeepAlive(true);
+                tunnel.setSoTimeout(timeoutMs);
+                input = tunnel.getInputStream();
+                output = tunnel.getOutputStream();
+                socket = tunnel;
+            }
+        } catch (IOException ex) {
+            try {
+                raw.close();
+            } catch (IOException closeError) {
+                ex.addSuppressed(closeError);
+            }
+            throw ex;
+        }
+    }
+
+    public void clearReadTimeout() throws IOException {
+        Socket current = socket;
+        if (current != null) current.setSoTimeout(0);
     }
 
     public boolean isConnected() {
-        return socket != null && socket.isConnected() && !socket.isClosed();
+        Socket current = socket;
+        return current != null && current.isConnected() && !current.isClosed();
     }
 
     public void sendPacket(Packet packet) throws IOException {
         ensureConnected();
         byte[] payload = packet.toByteArray();
         int channel = payload.length > 1 ? (payload[1] & 0xFF) : -1;
-        int bodyLen = payload.length - 6;
         LegacyTrace.log("TRANSPORT", "sendPacket len=" + payload.length + ", ch=" + channel);
-        
-        // Log hex dump for any non-trivial packet on channel 1 (CONNECT channel)
-        if (channel == 1 && payload.length >= 10) {
-            StringBuilder hexDump = new StringBuilder("HEX:");
-            for (byte b : payload) {
-                hexDump.append(String.format("%02X", b & 0xFF));
-            }
-            LegacyTrace.log("TRANSPORT", hexDump.toString());
-            
-            if (bodyLen >= 4) {
-                // Log structure
-                int version = ((payload[6] & 0xFF) << 24) | ((payload[7] & 0xFF) << 16) 
-                           | ((payload[8] & 0xFF) << 8) | (payload[9] & 0xFF);
-                LegacyTrace.log("TRANSPORT", "STRUCT: version=0x" + String.format("%08X", version));
-                
-                // Log TLVs
-                int offset = 10;
-                int end = payload.length;
-                int tlvCount = 0;
-                while (offset + 4 <= end) {
-                    int tlvType = ((payload[offset] & 0xFF) << 8) | (payload[offset+1] & 0xFF);
-                    int tlvLen = ((payload[offset+2] & 0xFF) << 8) | (payload[offset+3] & 0xFF);
-                    
-                    if (offset + 4 + tlvLen > end) break;
-                    
-                    StringBuilder tlvHex = new StringBuilder();
-                    for (int i = 0; i < tlvLen && i < 20; i++) {
-                        tlvHex.append(String.format("%02X", payload[offset+4+i] & 0xFF));
-                    }
-                    if (tlvLen > 20) tlvHex.append("...");
-                    
-                    LegacyTrace.log("TRANSPORT", "  TLV#" + (tlvCount++) + " type=0x" + 
-                            String.format("%04X", tlvType) + " len=" + tlvLen + " hex=" + tlvHex);
-                    offset += 4 + tlvLen;
+
+        if (channel == 1) {
+            // Sign-on TLV values can contain passwords and session cookies.
+            int offset = 10; // FLAP header and sign-on version
+            while (offset + 4 <= payload.length) {
+                int type = ((payload[offset] & 0xFF) << 8) | (payload[offset + 1] & 0xFF);
+                int length = ((payload[offset + 2] & 0xFF) << 8) | (payload[offset + 3] & 0xFF);
+                if (length > payload.length - offset - 4) {
+                    break;
                 }
+                LegacyTrace.log("TRANSPORT", String.format("  TLV type=0x%04X len=%d", type, length));
+                offset += 4 + length;
             }
         }
-        
+
         output.write(payload);
         output.flush();
     }
@@ -106,7 +124,7 @@ public class FlapSocketTransport {
         return parsed;
     }
 
-    public void close() throws IOException {
+    public synchronized void close() throws IOException {
         LegacyTrace.log("TRANSPORT", "close() called");
         IOException first = null;
         if (input != null) {

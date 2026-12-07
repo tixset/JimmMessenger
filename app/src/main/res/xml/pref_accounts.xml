@@ -2,30 +2,37 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <EditTextPreference
-        app:key="acc_uin"
-        app:title="UIN"
-        app:useSimpleSummaryProvider="true" />
+    <Preference app:key="select_account" app:title="@string/ui_active_accounts" />
+    <Preference app:key="register_account" app:title="@string/register_account" app:summary="@string/register_summary" />
+    <Preference app:key="account_uin" app:title="@string/ui_uin" app:selectable="false" />
 
     <EditTextPreference
         app:key="acc_password"
-        app:title="Password"
+        app:title="@string/ui_password"
         android:inputType="textPassword"
         app:summary="••••••••" />
 
     <EditTextPreference
         app:key="acc_server"
-        app:title="Server override"
-        app:summary="Leave empty to use default (login.icq.com)"
+        app:title="@string/ui_server_override"
+        app:summary="@string/ui_leave_empty_to_use_server_from_network_settings"
         app:defaultValue=""
         app:useSimpleSummaryProvider="false" />
 
     <EditTextPreference
         app:key="acc_port"
-        app:title="Port override"
-        app:summary="Leave empty to use default (5190)"
+        app:title="@string/ui_port_override"
+        app:summary="@string/ui_leave_empty_to_use_port_from_network_settings"
         app:defaultValue=""
         android:inputType="number"
         app:useSimpleSummaryProvider="false" />
+
+    <Preference app:key="account_test_server" app:title="@string/test_server" app:summary="@string/test_server_summary" />
+    <Preference app:key="account_proxy_settings" app:title="@string/ui_proxy_override" />
+
+    <Preference app:key="clear_local_account_data" app:title="@string/ui_clear_local_account_data"
+        app:summary="@string/ui_review_cached_data_and_local_history_before_deleting" />
+
+    <Preference app:key="delete_account" app:title="@string/ui_delete_account" />
 
 </PreferenceScreen>

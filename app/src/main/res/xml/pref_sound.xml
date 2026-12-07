@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+    <PreferenceCategory app:key="sound_messages" app:title="@string/settings_message_sounds">
+        <SwitchPreferenceCompat app:key="snd_message" app:title="@string/ui_message_sound"
+            app:summary="@string/summary_message_sound" app:defaultValue="true" />
+    </PreferenceCategory>
 
-    <SwitchPreferenceCompat
-        app:key="snd_message"
-        app:title="Message sound"
-        app:defaultValue="true" />
+    <PreferenceCategory app:key="sound_presence" app:title="@string/settings_presence_sounds">
+        <SwitchPreferenceCompat app:key="snd_online" app:title="@string/sound_online_enabled"
+            app:summary="@string/sound_online_help" app:defaultValue="true" app:order="0" />
+        <SwitchPreferenceCompat app:key="snd_offline" app:title="@string/sound_offline_enabled"
+            app:summary="@string/sound_offline_help" app:defaultValue="true" app:order="2" />
+    </PreferenceCategory>
 
-    <SwitchPreferenceCompat
-        app:key="snd_online"
-        app:title="Online/offline sound"
-        app:defaultValue="true" />
-
-    <SwitchPreferenceCompat
-        app:key="snd_typing"
-        app:title="Typing sound"
-        app:defaultValue="false" />
-
+    <PreferenceCategory app:key="sound_typing" app:title="@string/settings_typing_sounds">
+        <SwitchPreferenceCompat app:key="snd_typing" app:title="@string/ui_typing_sound"
+            app:summary="@string/summary_snd_typing" app:defaultValue="false" />
+    </PreferenceCategory>
 </PreferenceScreen>

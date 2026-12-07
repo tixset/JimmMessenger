@@ -4,17 +4,22 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 
 import org.jimm.android.logging.AppLogger;
 import org.jimm.android.net.IcqGateway;
-import org.jimm.android.state.AppState;
+import org.jimm.android.state.ConnectionState;
 import org.jimm.legacy.action.Action;
 import org.jimm.legacy.action.ActionListener;
 import org.jimm.legacy.action.AuthorizationAction;
+import org.jimm.legacy.transport.FlapSocketTransport;
+import org.jimm.legacy.transport.ProxyTunnel;
 import org.jimm.legacy.transport.LegacyIcqSession;
 
 import java.text.SimpleDateFormat;
@@ -23,10 +28,10 @@ import java.util.Locale;
 
 public class LoadingActivity extends AppCompatActivity implements ActionListener {
     public static final String EXTRA_UIN = "uin";
-    public static final String EXTRA_PASSWORD = "password";
     public static final String EXTRA_SERVER = "server";
     public static final String EXTRA_PORT = "port";
-    public static final String EXTRA_TIMEOUT_MS = "timeout_ms";
+    private static final String EXTRA_AUTHORIZATION_TIMEOUT_MS = "authorization_timeout_ms";
+    private static final String EXTRA_BOS_TIMEOUT_MS = "bos_timeout_ms";
     public static final String EXTRA_SECURE_LOGIN = "secure_login";
     public static final String EXTRA_MIN_SHOW_MS = "min_show_ms";
 
@@ -34,9 +39,20 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
     private ProgressBar progressBar;
     private TextView actionButton;
     private AuthorizationAction action;
+    private ProxyTunnel proxy;
     private volatile boolean finished;
     private long startedAtMs;
     private int minShowMs;
+
+    static Intent createIntent(Context context, String uin, ConnectionSettings settings) {
+        return new Intent(context, LoadingActivity.class)
+                .putExtra(EXTRA_UIN, uin)
+                .putExtra(EXTRA_SERVER, settings.server())
+                .putExtra(EXTRA_PORT, settings.port())
+                .putExtra(EXTRA_AUTHORIZATION_TIMEOUT_MS, settings.authorizationTimeoutMs())
+                .putExtra(EXTRA_BOS_TIMEOUT_MS, settings.bosTimeoutMs())
+                .putExtra(EXTRA_SECURE_LOGIN, settings.secureLogin());
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,25 +89,82 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
         startAuthorization();
     }
 
+    private long connectionAttempt;
+    private volatile boolean sessionOpened;
+    private ConnectivityManager connectivity;
+    private Network loginNetwork;
+    private final ConnectivityManager.NetworkCallback loginNetworkCallback = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network network) {
+            runOnUiThread(() -> {
+                if (loginNetwork != null && !loginNetwork.equals(network)) onLoginNetworkLost();
+                loginNetwork = network;
+            });
+        }
+
+        @Override public void onLost(Network network) {
+            runOnUiThread(() -> {
+                if (network.equals(loginNetwork)) onLoginNetworkLost();
+            });
+        }
+    };
+
+    private void onLoginNetworkLost() {
+        if (isDestroyed() || isFinishing() || sessionOpened
+                || ConnectionState.phase() == ConnectionState.Phase.CONNECTED
+                || !ConnectionState.invalidate(connectionAttempt)) return;
+        IcqGateway.get(this).cancelOpeningSession(connectionAttempt);
+        if (action != null) action.cancel();
+        showError(getString(R.string.connect_network_lost));
+    }
+
+    @Override protected void onDestroy() {
+        if (connectivity != null) connectivity.unregisterNetworkCallback(loginNetworkCallback);
+        if (!sessionOpened && connectionAttempt != 0 && ConnectionState.phase() != ConnectionState.Phase.CONNECTED
+                && ConnectionState.invalidate(connectionAttempt)) {
+            IcqGateway.get(this).cancelOpeningSession(connectionAttempt);
+            if (action != null) action.cancel();
+        }
+        super.onDestroy();
+    }
+
     private void startAuthorization() {
         String uin = getIntent().getStringExtra(EXTRA_UIN);
-        String password = getIntent().getStringExtra(EXTRA_PASSWORD);
+
         String server = getIntent().getStringExtra(EXTRA_SERVER);
         int port = getIntent().getIntExtra(EXTRA_PORT, 5190);
-        int timeoutMs = getIntent().getIntExtra(EXTRA_TIMEOUT_MS, 30000);
-        boolean secureLogin = getIntent().getBooleanExtra(EXTRA_SECURE_LOGIN, false);
+        int timeoutMs = getIntent().getIntExtra(EXTRA_AUTHORIZATION_TIMEOUT_MS, 120_000);
+        boolean secureLogin = getIntent().getBooleanExtra(EXTRA_SECURE_LOGIN, true);
 
-        if (uin == null || password == null || server == null) {
+        if (uin == null || server == null) {
             AppLogger.log("LOAD", "Missing connection parameters");
-            showError("Connection parameters are missing");
+            showError(getString(R.string.connect_missing_parameters));
             return;
         }
 
         AppLogger.log("LOAD", "Start authorization: uin=" + uin + ", server=" + server + ", port=" + port + ", timeoutMs=" + timeoutMs + ", secureLogin=" + secureLogin);
-        setStatus("Opening socket...");
-        LegacyIcqSession session = new LegacyIcqSession();
+        setStatus(getString(R.string.connect_opening_socket));
+        String password;
+        try {
+            var prefs = PreferenceManager.getDefaultSharedPreferences(this);
+            if (!uin.equals(prefs.getString("acc_uin", "").trim())) {
+                throw new IllegalArgumentException("Active account changed during login");
+            }
+            password = CredentialStore.password(prefs);
+            if (password.isEmpty()) throw new IllegalArgumentException("Enter the account password");
+            proxy = ConnectionSettings.proxy(prefs);
+        } catch (IllegalArgumentException ex) {
+            showError(UiErrors.describe(this, ex));
+            return;
+        }
+        connectionAttempt = ConnectionState.begin(server + ":" + port, secureLogin);
+        LegacyIcqSession session = new LegacyIcqSession(new FlapSocketTransport(proxy));
         action = new AuthorizationAction(session, server, port, uin, password, timeoutMs, secureLogin);
         action.setListener(this);
+        connectivity = getSystemService(ConnectivityManager.class);
+        if (connectivity != null) {
+            loginNetwork = connectivity.getActiveNetwork();
+            connectivity.registerDefaultNetworkCallback(loginNetworkCallback);
+        }
         new Thread(action::execute).start();
     }
 
@@ -103,8 +176,9 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
             }
             if (code == Action.ON_PROGRESS) {
                 String message = result instanceof String ? (String) result : "Loading...";
+                ConnectionState.signInStep(connectionAttempt, message);
                 AppLogger.log("LOAD", "Progress: " + message);
-                setStatus(message);
+                setStatus(UiErrors.describeProgress(this, message));
                 return;
             }
             if (finished) {
@@ -116,14 +190,15 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                 String uin = getIntent().getStringExtra(EXTRA_UIN);
 
                 AppLogger.log("LOAD", "Authorization complete. reconnectServer=" + cookie.getServer());
-                setStatus("Opening main session...");
-                actionButton.setText("Please wait...");
+                setStatus(getString(R.string.connect_opening_bos));
+                actionButton.setText(R.string.connect_wait);
                 actionButton.setEnabled(false);
 
-                int timeoutMs = getIntent().getIntExtra(EXTRA_TIMEOUT_MS, 30000);
+                int timeoutMs = getIntent().getIntExtra(EXTRA_BOS_TIMEOUT_MS, 120_000);
                 new Thread(() -> {
                     try {
-                        IcqGateway.get(LoadingActivity.this).startMainSession(cookie, uin, timeoutMs);
+                        IcqGateway.get(LoadingActivity.this).startMainSession(cookie, uin, timeoutMs, proxy, connectionAttempt);
+                        sessionOpened = true;
                         IcqConnectionService.startIfEnabled(LoadingActivity.this);
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) {
@@ -131,8 +206,8 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                             }
                             progressBar.setIndeterminate(false);
                             progressBar.setProgress(100);
-                            setStatus("Connected to " + cookie.getServer());
-                            actionButton.setText("Opening contacts...");
+                            setStatus(getString(R.string.connect_address, cookie.getServer()));
+                            actionButton.setText(R.string.connect_opening_contacts);
                             long minLeft = Math.max(0L, (startedAtMs + minShowMs) - System.currentTimeMillis());
                             long uiDelay = Math.max(1000L, minLeft);
                             statusText.postDelayed(() -> {
@@ -149,11 +224,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                                 return;
                             }
                             AppLogger.logError("LOAD", "Main session start failed", ex);
-                            String detail = ex.getMessage();
-                            if (detail == null || detail.trim().isEmpty()) {
-                                detail = ex.getClass().getSimpleName();
-                            }
-                            showError("Failed to open main session: " + detail);
+                            showError(getString(R.string.connect_bos_failed, UiErrors.describe(this, ex)));
                         });
                     }
                 }, "MainSessionStarter").start();
@@ -161,41 +232,37 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
             }
             if (code == Action.ON_ERROR) {
                 Throwable ex = (result instanceof Throwable) ? (Throwable) result : null;
+                ConnectionState.reportTimeout(connectionAttempt, ConnectionState.TimeoutStage.AUTHORIZATION, ex);
                 String message = (ex == null || ex.getMessage() == null || ex.getMessage().isEmpty())
-                        ? "Connection failed"
+                        ? getString(R.string.connect_failed)
                         : ex.getMessage();
-                if (message.contains("Connection closed while reading FLAP marker")) {
-                    message = "Server closed connection before FLAP handshake. Check server host/port.";
-                }
                 if (ex != null) {
                     AppLogger.logError("LOAD", "Authorization error: " + message, ex);
                 } else {
-                    AppLogger.log("LOAD", "Authorization error: " + message);
+                    AppLogger.log("LOAD", "Authorization failed without an exception");
                 }
-                showError(message);
+                showError(UiErrors.describe(this, ex));
                 return;
             }
             finished = true;
             progressBar.setIndeterminate(false);
             progressBar.setProgress(0);
-            setStatus("Cancelled");
-            actionButton.setText("Close");
+            setStatus(getString(R.string.connect_cancelled));
+            actionButton.setText(R.string.screen_close);
         });
     }
 
     private void showError(String message) {
-        AppLogger.log("LOAD", "Show error: " + message);
+        if (connectionAttempt != 0) ConnectionState.invalidate(connectionAttempt);
+        AppLogger.log("LOAD", "Displaying connection error");
         finished = true;
         progressBar.setIndeterminate(false);
         progressBar.setProgress(0);
-        setStatus("Error: " + message);
-        actionButton.setText("Close");
+        setStatus(getString(R.string.connect_error, message));
+        actionButton.setText(R.string.screen_close);
         actionButton.setEnabled(true);
         actionButton.setClickable(true);
         actionButton.bringToFront();
-        AppState state = AppState.get(this);
-        state.setConnected(false);
-        state.save(this);
     }
 
     private void setStatus(String message) {

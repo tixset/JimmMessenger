@@ -23,7 +23,7 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_arrow_back"
             android:scaleType="center"
-            android:contentDescription="Back" />
+            android:contentDescription="@string/ui_back" />
 
         <TextView
             android:id="@+id/screenTitle"
@@ -34,7 +34,7 @@
             android:paddingTop="10dp"
             android:paddingEnd="4dp"
             android:paddingBottom="10dp"
-            android:text="List"
+            android:text="@string/ui_list"
             android:textColor="?attr/colorOnPrimary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -47,7 +47,7 @@
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             app:srcCompat="@drawable/ic_plus"
-            android:contentDescription="Add"
+            android:contentDescription="@string/ui_add"
             android:tint="?attr/colorOnPrimary" />
     </LinearLayout>
 
@@ -71,7 +71,7 @@
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
         android:textColor="?attr/colorOnPrimary"
-        android:text="Ready"
+        android:text="@string/ui_ready"
         android:textSize="13sp" />
 
 </LinearLayout>

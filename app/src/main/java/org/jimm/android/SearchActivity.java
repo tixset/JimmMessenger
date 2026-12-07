@@ -68,23 +68,23 @@ public class SearchActivity extends AppCompatActivity {
         ImageButton backButton = findViewById(R.id.screenBackButton);
         statusView = status;
 
-        title.setText("Search users");
+        title.setText(R.string.ui_search_users);
         backButton.setOnClickListener(v -> finish());
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         EditText input = new EditText(this);
-        input.setHint("UIN or nickname");
+        input.setHint(R.string.ui_uin_or_nickname);
         Button search = new Button(this);
-        search.setText("Search");
+        search.setText(R.string.ui_search);
         Button addByUin = new Button(this);
-        addByUin.setText("Add by entered UIN");
+        addByUin.setText(R.string.ui_add_by_entered_uin);
         header.addView(input);
         header.addView(search);
         header.addView(addByUin);
         list.addHeaderView(header, null, false);
 
-        currentResults.add(buildMessageRow("No results"));
+        currentResults.add(buildMessageRow(getString(R.string.ui_no_results)));
         applyResults(list);
 
         list.setOnItemClickListener((p, v, pos, id) -> {
@@ -115,39 +115,39 @@ public class SearchActivity extends AppCompatActivity {
             String q = input.getText().toString().trim();
             if (q.isEmpty()) {
                 currentResults = new ArrayList<>();
-                currentResults.add(buildMessageRow("No results"));
+                currentResults.add(buildMessageRow(getString(R.string.ui_no_results)));
                 applyResults(list);
-                status.setText("Enter UIN or nickname");
+                status.setText(R.string.ui_enter_uin_or_nickname);
                 return;
             }
 
             IcqGateway gateway = IcqGateway.get(this);
             if (!gateway.isConnected()) {
                 currentResults = new ArrayList<>();
-                currentResults.add(buildMessageRow("Search unavailable: not connected"));
+                currentResults.add(buildMessageRow(getString(R.string.search_not_connected)));
                 applyResults(list);
-                status.setText("Connect first");
+                status.setText(R.string.ui_connect_first);
                 return;
             }
 
-            status.setText("Searching server...");
+            status.setText(R.string.ui_searching_server);
             new Thread(() -> {
                 try {
                     gateway.searchUsers(q, (results, error) -> runOnUiThread(() -> {
                         List<SearchResult> mapped = new ArrayList<>();
                         if (error != null && !error.isEmpty()) {
                             String friendly = normalizeSearchError(error);
-                            mapped.add(buildMessageRow("Search failed: " + friendly));
+                            mapped.add(buildMessageRow(getString(R.string.search_failed, UiErrors.describe(this, friendly))));
                             status.setText(friendly);
                         } else if (results.isEmpty()) {
-                            mapped.add(buildMessageRow("No users found on server"));
-                            status.setText("No results");
+                            mapped.add(buildMessageRow(getString(R.string.search_no_users)));
+                            status.setText(R.string.ui_no_results);
                         } else {
                             AppState state = AppState.get(this);
                             for (IcqGateway.SearchResult result : results) {
                                 Contact existing = state.findContact(result.getUin());
                                 String preferredName = pickDisplayName(result);
-                                String titleText = preferredName + " (" + result.getUin() + ")";
+                                String titleText = Contact.labelWithUin(result.getUin(), preferredName);
                                 mapped.add(new SearchResult(
                                         titleText,
                                         result.getUin(),
@@ -157,9 +157,9 @@ public class SearchActivity extends AppCompatActivity {
                                         safe(result.getName()),
                                         safe(result.getEmail()),
                                         result.isRequiresAuthorization(),
-                                        existing == null));
+                                        existing == null || existing.getServerItemId() == 0));
                             }
-                            status.setText("Found: " + results.size());
+                            status.setText(getString(R.string.search_found_total, results.size()));
                         }
                         currentResults = mapped;
                         applyResults(list);
@@ -169,7 +169,7 @@ public class SearchActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         String friendly = normalizeSearchError(ex.getMessage());
                         currentResults = new ArrayList<>();
-                        currentResults.add(buildMessageRow("Search failed: " + friendly));
+                        currentResults.add(buildMessageRow(getString(R.string.search_failed, UiErrors.describe(this, friendly))));
                         applyResults(list);
                         status.setText(friendly);
                     });
@@ -179,12 +179,34 @@ public class SearchActivity extends AppCompatActivity {
 
         addByUin.setOnClickListener(v -> {
             String uin = input.getText().toString().trim();
-            if (!uin.matches("\\d{3,15}")) {
-                status.setText("Enter numeric UIN (3-15 digits)");
+            if (!uin.matches("[0-9]{3,10}")) {
+                status.setText(R.string.ui_enter_numeric_uin_3_10_digits);
                 return;
             }
-            showAddContactDialog(uin, null, "Offline", true);
+            lookupNicknameBeforeAdding(uin);
         });
+    }
+
+    private void lookupNicknameBeforeAdding(String uin) {
+        statusView.setText(R.string.ui_looking_up_nickname);
+        new Thread(() -> {
+            try {
+                IcqGateway.get(this).requestUserInfo(uin, (profile, error) -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    statusView.setText("");
+                    boolean requestAuth = profile == null || !"No".equals(profile.get(
+                            org.jimm.legacy.protocol.IcqProfileFields.Field.AUTH_REQUIRED));
+                    showAddContactDialog(uin, profile == null ? null : profile.getNick(), "Offline", requestAuth);
+                }));
+            } catch (java.io.IOException ex) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        statusView.setText(R.string.ui_could_not_look_up_nickname);
+                        showAddContactDialog(uin, null, "Offline", true);
+                    }
+                });
+            }
+        }, "add-contact-nickname").start();
     }
 
     private void applyResults(ListView list) {
@@ -193,7 +215,7 @@ public class SearchActivity extends AppCompatActivity {
 
     private void onSearchResultClick(SearchResult selected) {
         if (!selected.canAdd) {
-            statusView.setText("User already in contact list");
+            statusView.setText(R.string.ui_user_already_in_contact_list);
             return;
         }
         showAddContactDialog(selected.uin, selected.displayName, selected.status, selected.requiresAuthorization);
@@ -202,16 +224,16 @@ public class SearchActivity extends AppCompatActivity {
     private void showResultContextMenu(SearchResult selected) {
         List<String> actions = new ArrayList<>();
         if (selected.canAdd) {
-            actions.add("Add");
+            actions.add(getString(R.string.ui_add));
         }
-        actions.add("User info");
+        actions.add(getString(R.string.ui_user_details));
         new AlertDialog.Builder(this)
                 .setTitle(selected.title)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     String action = actions.get(which);
-                    if ("Add".equals(action)) {
+                    if (getString(R.string.ui_add).equals(action)) {
                         showAddContactDialog(selected.uin, selected.displayName, selected.status, selected.requiresAuthorization);
-                    } else if ("User info".equals(action)) {
+                    } else if (getString(R.string.ui_user_details).equals(action)) {
                         lookupUserDetails(selected);
                     }
                 })
@@ -220,111 +242,41 @@ public class SearchActivity extends AppCompatActivity {
 
     private void showAddContactDialog(String uin, String suggestedName, String statusText, boolean requiresAuthorization) {
         EditText nameInput = new EditText(this);
-        nameInput.setHint("Display name");
-        String defaultName = (suggestedName != null && !suggestedName.trim().isEmpty()) ? suggestedName.trim() : ("User " + uin);
+        nameInput.setHint(R.string.ui_display_name);
+        String defaultName = (suggestedName != null && !suggestedName.trim().isEmpty()) ? suggestedName.trim() : uin;
         nameInput.setText(defaultName);
 
         new AlertDialog.Builder(this)
-                .setTitle("Add contact")
+                .setTitle(R.string.ui_add_contact)
                 .setView(nameInput)
-                .setPositiveButton("Add", (d, w) -> {
+                .setPositiveButton(R.string.ui_add, (d, w) -> {
                     String name = nameInput.getText().toString().trim();
                     if (name.isEmpty()) {
                         name = defaultName;
                     }
                     final String finalName = name;
                     Contact contact = new Contact(uin, name, statusText, !requiresAuthorization);
-                    AppState state = AppState.get(this);
-                    state.addContact(contact);
-                    state.save(this);
-                    statusView.setText("Adding to roster...");
+                    statusView.setText(R.string.ui_adding_to_roster);
 
                     new Thread(() -> {
                         try {
                             IcqGateway gateway = IcqGateway.get(this);
-                            if (gateway.isConnected()) {
-                                gateway.addContactToServer(contact, requiresAuthorization);
-                            }
-                            state.save(this);
-                            runOnUiThread(() -> statusView.setText("Added: " + finalName));
+                            gateway.addContactToServer(contact, requiresAuthorization);
+                            runOnUiThread(() -> statusView.setText(getString(R.string.search_added_contact, finalName)));
                         } catch (Exception ex) {
                             AppLogger.logError("ROSTER", "Failed to add contact to server: " + uin, ex);
-                            runOnUiThread(() -> statusView.setText("Added locally, server add failed: " + ex.getMessage()));
+                            runOnUiThread(() -> statusView.setText(getString(R.string.search_add_error, UiErrors.describe(this, ex))));
                         }
                     }, "add-contact").start();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.ui_cancel, null)
                 .show();
     }
 
     private void lookupUserDetails(SearchResult selected) {
-        statusView.setText("Loading user details...");
-        new Thread(() -> {
-            try {
-                IcqGateway gateway = IcqGateway.get(this);
-                if (!gateway.isConnected()) {
-                    runOnUiThread(() -> showUserDetailsDialog(selected, null));
-                    return;
-                }
-                gateway.requestUserInfo(selected.uin, (result, error) -> runOnUiThread(() -> {
-                    if (error != null && !error.isEmpty()) {
-                        showUserDetailsDialog(selected, null);
-                        return;
-                    }
-                    showUserDetailsDialog(selected, result);
-                }));
-            } catch (Exception ex) {
-                AppLogger.logError("INFO", "User details lookup failed for " + selected.uin, ex);
-                runOnUiThread(() -> showUserDetailsDialog(selected, null));
-            }
-        }, "search-user-details").start();
-    }
-
-    private void showUserDetailsDialog(SearchResult selected, IcqGateway.UserInfo details) {
-        StringBuilder message = new StringBuilder();
-        message.append("Name: ").append(selected.displayName)
-                .append("\nUIN: ").append(selected.uin)
-                .append("\nStatus: ").append(selected.status)
-                .append("\nAuthorized: ").append(selected.requiresAuthorization ? "no" : "yes");
-        if (!selected.nick.isEmpty()) {
-            message.append("\nNick: ").append(selected.nick);
-        }
-        if (!selected.realName.isEmpty()) {
-            message.append("\nReal name: ").append(selected.realName);
-        }
-        if (!selected.email.isEmpty()) {
-            message.append("\nEmail: ").append(selected.email);
-        }
-        if (details != null) {
-            String fullName = (details.getFirstName() + " " + details.getLastName()).trim();
-            if (!details.getNick().isEmpty()) {
-                message.append("\nNick: ").append(details.getNick());
-            }
-            if (!fullName.isEmpty()) {
-                message.append("\nReal name: ").append(fullName);
-            }
-            if (!details.getEmail().isEmpty()) {
-                message.append("\nEmail: ").append(details.getEmail());
-            }
-            if (!details.getCity().isEmpty()) {
-                message.append("\nCity: ").append(details.getCity());
-            }
-            if (!details.getHomePage().isEmpty()) {
-                message.append("\nHomepage: ").append(details.getHomePage());
-            }
-            if (!details.getAge().isEmpty()) {
-                message.append("\nAge: ").append(details.getAge());
-            }
-            if (!details.getGender().isEmpty()) {
-                message.append("\nGender: ").append(details.getGender());
-            }
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("User details")
-                .setMessage(message.toString())
-                .setPositiveButton("OK", null)
-                .show();
-        statusView.setText("User details loaded");
+        startActivity(UserInfoActivity.intentForSearch(this, selected.uin, selected.displayName,
+                selected.nick, selected.realName, selected.email, selected.status,
+                selected.requiresAuthorization));
     }
 
     private static SearchResult buildMessageRow(String message) {
@@ -344,19 +296,20 @@ public class SearchActivity extends AppCompatActivity {
             return "Offline";
         }
         String lower = s.toLowerCase(Locale.US);
-        if (lower.contains("offline") || lower.contains("не в сети") || lower.contains("офф")) return "Offline";
-        if (lower.contains("invisible") || lower.contains("невид")) return "Invisible";
-        if (lower.contains("disturb") || lower.contains("dnd") || lower.contains("не беспокоить")) return "Do not disturb";
-        if (lower.contains("occupied") || lower.contains("занят")) return "Occupied";
-        if (lower.contains("not available") || lower.contains("недоступ")) return "Not available";
-        if (lower.contains("free for chat") || lower.contains("chat") || lower.contains("готов")) return "Free for chat";
-        if (lower.contains("away") || lower.contains("отош")) return "Away";
-        if (lower.contains("angry") || lower.contains("злой")) return "Angry";
-        if (lower.contains("depression") || lower.contains("депресс")) return "Depression";
-        if (lower.contains("home") || lower.contains("дома")) return "At home";
-        if (lower.contains("work") || lower.contains("работ")) return "At work";
-        if (lower.contains("eat") || lower.contains("куша") || lower.contains("lunch")) return "Eating";
-        if (lower.contains("online") || lower.contains("в сети") || lower.contains("онлайн")) return "Online";
+        if (lower.contains("offline") || lower.contains("\u043d\u0435 \u0432 \u0441\u0435\u0442\u0438") || lower.contains("\u043e\u0444\u0444")) return "Offline";
+        if (lower.contains("invisible") || lower.contains("\u043d\u0435\u0432\u0438\u0434")) return "Invisible";
+        if (lower.contains("disturb") || lower.contains("dnd") || lower.contains("\u043d\u0435 \u0431\u0435\u0441\u043f\u043e\u043a\u043e\u0438\u0442\u044c")) return "Do not disturb";
+        if (lower.contains("occupied") || lower.contains("\u0437\u0430\u043d\u044f\u0442")) return "Occupied";
+        if (lower.contains("not available") || lower.contains("\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f")) return "Not available";
+        if (lower.contains("free for chat") || lower.contains("chat") || lower.contains("\u0433\u043e\u0442\u043e\u0432")) return "Free for chat";
+        if (lower.contains("away") || lower.contains("\u043e\u0442\u043e\u0448")) return "Away";
+        if (lower.contains("angry") || lower.contains("\u0437\u043b\u043e\u0439")) return "Angry";
+        if (lower.contains("depression") || lower.contains("\u0434\u0435\u043f\u0440\u0435\u0441\u0441")) return "Depression";
+        if (lower.contains("home") || lower.contains("\u0434\u043e\u043c\u0430")) return "At home";
+        if (lower.contains("work") || lower.contains("\u0440\u0430\u0431\u043e\u0442")) return "At work";
+        if (lower.contains("eat") || lower.contains("\u043a\u0443\u0448\u0430") || lower.contains("lunch")) return "Eating";
+        if (lower.equals("unknown")) return "Unknown";
+        if (lower.contains("online") || lower.contains("\u0432 \u0441\u0435\u0442\u0438") || lower.contains("\u043e\u043d\u043b\u0430\u0439\u043d")) return "Online";
         return "Offline";
     }
 
@@ -369,7 +322,7 @@ public class SearchActivity extends AppCompatActivity {
         if (!name.isEmpty()) {
             return name;
         }
-        return "User";
+        return result.getUin();
     }
 
     private final class SearchResultAdapter extends BaseAdapter {
@@ -400,7 +353,7 @@ public class SearchActivity extends AppCompatActivity {
             TextView text = view.findViewById(R.id.menuItemText);
             ImageView icon = view.findViewById(R.id.menuItemIcon);
             text.setText(item.title);
-            if (item.uin.isEmpty()) {
+            if (item.uin.isEmpty() || "Unknown".equals(item.status)) {
                 icon.setImageResource(android.R.color.transparent);
             } else {
                 android.graphics.Bitmap bm = StatusSpriteProvider.getIcon(

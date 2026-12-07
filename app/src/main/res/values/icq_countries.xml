@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- QIP 2005 country strings paired with their ICQ wire codes. -->
+    <string-array name="icq_countries">
+        <item>93|Afghanistan</item>
+        <item>355|Albania</item>
+        <item>213|Algeria</item>
+        <item>684|American Samoa</item>
+        <item>376|Andorra</item>
+        <item>244|Angola</item>
+        <item>101|Anguilla</item>
+        <item>102|Antigua</item>
+        <item>1021|Antigua and Barbuda</item>
+        <item>5902|Antilles</item>
+        <item>54|Argentina</item>
+        <item>374|Armenia</item>
+        <item>297|Aruba</item>
+        <item>247|Ascension Island</item>
+        <item>61|Australia</item>
+        <item>43|Austria</item>
+        <item>994|Azerbaijan</item>
+        <item>103|Bahamas</item>
+        <item>973|Bahrain</item>
+        <item>880|Bangladesh</item>
+        <item>104|Barbados</item>
+        <item>120|Barbuda</item>
+        <item>375|Belarus</item>
+        <item>32|Belgium</item>
+        <item>501|Belize</item>
+        <item>229|Benin</item>
+        <item>105|Bermuda</item>
+        <item>975|Bhutan</item>
+        <item>591|Bolivia</item>
+        <item>387|Bosnia and Herzegovina</item>
+        <item>267|Botswana</item>
+        <item>55|Brazil</item>
+        <item>106|British Virgin Islands</item>
+        <item>673|Brunei</item>
+        <item>359|Bulgaria</item>
+        <item>226|Burkina Faso</item>
+        <item>257|Burundi</item>
+        <item>855|Cambodia</item>
+        <item>237|Cameroon</item>
+        <item>107|Canada</item>
+        <item>178|Canary Islands</item>
+        <item>238|Cape Verde Islands</item>
+        <item>108|Cayman Islands</item>
+        <item>236|Central African Republic</item>
+        <item>235|Chad</item>
+        <item>56|Chile, Republic of</item>
+        <item>86|China</item>
+        <item>672|Christmas Island</item>
+        <item>6102|Cocos (Keeling) Islands</item>
+        <item>6101|Cocos-Keeling Islands</item>
+        <item>57|Colombia</item>
+        <item>2691|Comoros</item>
+        <item>242|Congo, (Republic of the)</item>
+        <item>243|Congo, Democratic Republic of (Zaire)</item>
+        <item>682|Cook Islands</item>
+        <item>506|Costa Rica</item>
+        <item>225|Cote d\'Ivoire</item>
+        <item>385|Croatia</item>
+        <item>53|Cuba</item>
+        <item>357|Cyprus</item>
+        <item>42|Czech Republic</item>
+        <item>45|Denmark</item>
+        <item>246|Diego Garcia</item>
+        <item>253|Djibouti</item>
+        <item>109|Dominica</item>
+        <item>110|Dominican Republic</item>
+        <item>593|Ecuador</item>
+        <item>20|Egypt</item>
+        <item>503|El Salvador</item>
+        <item>240|Equatorial Guinea</item>
+        <item>291|Eritrea</item>
+        <item>372|Estonia</item>
+        <item>251|Ethiopia</item>
+        <item>298|Faeroe Islands</item>
+        <item>500|Falkland Islands</item>
+        <item>679|Fiji</item>
+        <item>358|Finland</item>
+        <item>33|France</item>
+        <item>5901|French Antilles</item>
+        <item>594|French Guiana</item>
+        <item>689|French Polynesia</item>
+        <item>241|Gabon</item>
+        <item>220|Gambia</item>
+        <item>995|Georgia</item>
+        <item>49|Germany</item>
+        <item>233|Ghana</item>
+        <item>350|Gibraltar</item>
+        <item>30|Greece</item>
+        <item>299|Greenland</item>
+        <item>111|Grenada</item>
+        <item>590|Guadeloupe</item>
+        <item>671|Guam, US Territory of</item>
+        <item>502|Guatemala</item>
+        <item>224|Guinea</item>
+        <item>245|Guinea-Bissau</item>
+        <item>592|Guyana</item>
+        <item>509|Haiti</item>
+        <item>504|Honduras</item>
+        <item>852|Hong Kong</item>
+        <item>36|Hungary</item>
+        <item>354|Iceland</item>
+        <item>91|India</item>
+        <item>62|Indonesia</item>
+        <item>98|Iran (Islamic Republic of)</item>
+        <item>964|Iraq</item>
+        <item>353|Ireland</item>
+        <item>972|Israel</item>
+        <item>39|Italy</item>
+        <item>112|Jamaica</item>
+        <item>81|Japan</item>
+        <item>962|Jordan</item>
+        <item>705|Kazakhstan</item>
+        <item>254|Kenya</item>
+        <item>686|Kiribati</item>
+        <item>850|Korea (North Korea), Democratic People\'s Republic of</item>
+        <item>82|Korea (South Korea), Republic of</item>
+        <item>965|Kuwait</item>
+        <item>706|Kyrgyzstan</item>
+        <item>856|Lao People\'s Democratic Republic</item>
+        <item>371|Latvia</item>
+        <item>961|Lebanon</item>
+        <item>266|Lesotho</item>
+        <item>231|Liberia</item>
+        <item>218|Libyan Arab Jamahiriya</item>
+        <item>4101|Liechtenstein</item>
+        <item>370|Lithuania</item>
+        <item>352|Luxembourg</item>
+        <item>853|Macau</item>
+        <item>389|Macedonia (F.Y.R.O.M.)</item>
+        <item>261|Madagascar</item>
+        <item>265|Malawi</item>
+        <item>60|Malaysia</item>
+        <item>960|Maldives</item>
+        <item>223|Mali</item>
+        <item>356|Malta</item>
+        <item>692|Marshall Islands</item>
+        <item>596|Martinique</item>
+        <item>222|Mauritania</item>
+        <item>230|Mauritius</item>
+        <item>269|Mayotte Island</item>
+        <item>52|Mexico</item>
+        <item>691|Micronesia, Federated States of</item>
+        <item>373|Moldova, Republic of</item>
+        <item>377|Monaco</item>
+        <item>976|Mongolia</item>
+        <item>113|Montserrat</item>
+        <item>212|Morocco</item>
+        <item>258|Mozambique</item>
+        <item>95|Myanmar</item>
+        <item>264|Namibia</item>
+        <item>674|Nauru</item>
+        <item>977|Nepal</item>
+        <item>31|Netherlands</item>
+        <item>599|Netherlands Antilles</item>
+        <item>114|Nevis</item>
+        <item>687|New Caledonia</item>
+        <item>64|New Zealand</item>
+        <item>505|Nicaragua</item>
+        <item>227|Niger</item>
+        <item>234|Nigeria</item>
+        <item>683|Niue</item>
+        <item>6722|Norfolk Island</item>
+        <item>47|Norway</item>
+        <item>968|Oman</item>
+        <item>92|Pakistan</item>
+        <item>680|Palau</item>
+        <item>507|Panama</item>
+        <item>675|Papua New Guinea</item>
+        <item>595|Paraguay</item>
+        <item>51|Peru</item>
+        <item>63|Philippines</item>
+        <item>48|Poland</item>
+        <item>351|Portugal</item>
+        <item>121|Puerto Rico, Common Wealth of</item>
+        <item>974|Qatar</item>
+        <item>262|Reunion Island</item>
+        <item>40|Romania</item>
+        <item>6701|Rota Island</item>
+        <item>7|Russia</item>
+        <item>250|Rwanda</item>
+        <item>1141|Saint Kitts and Nevis</item>
+        <item>122|Saint Lucia</item>
+        <item>670|Saipan Island</item>
+        <item>378|San Marino</item>
+        <item>239|Sao Tome &amp; Principe</item>
+        <item>966|Saudi Arabia</item>
+        <item>442|Scotland</item>
+        <item>221|Senegal</item>
+        <item>248|Seychelles</item>
+        <item>232|Sierra Leone</item>
+        <item>65|Singapore</item>
+        <item>4201|Slovakia</item>
+        <item>386|Slovenia</item>
+        <item>677|Solomon Islands</item>
+        <item>252|Somalia</item>
+        <item>27|South Africa</item>
+        <item>34|Spain</item>
+        <item>94|Sri Lanka</item>
+        <item>290|St. Helena</item>
+        <item>115|St. Kitts</item>
+        <item>508|St. Pierre and Miquelon</item>
+        <item>116|St. Vincent and the Grenadines</item>
+        <item>249|Sudan</item>
+        <item>597|Suriname</item>
+        <item>268|Swaziland</item>
+        <item>46|Sweden</item>
+        <item>41|Switzerland</item>
+        <item>963|Syrian Arab Republic</item>
+        <item>886|Taiwan</item>
+        <item>708|Tajikistan</item>
+        <item>255|Tanzania, United Republic of</item>
+        <item>66|Thailand</item>
+        <item>6702|Tinian Island</item>
+        <item>228|Togo</item>
+        <item>690|Tokelau</item>
+        <item>676|Tonga</item>
+        <item>117|Trinidad and Tobago</item>
+        <item>216|Tunisia</item>
+        <item>90|Turkey</item>
+        <item>709|Turkmenistan</item>
+        <item>118|Turks and Caicos Islands</item>
+        <item>688|Tuvalu</item>
+        <item>256|Uganda</item>
+        <item>380|Ukraine</item>
+        <item>971|United Arab Emirates</item>
+        <item>44|United Kingdom of Great Britain</item>
+        <item>666|Unknown</item>
+        <item>598|Uruguay</item>
+        <item>1|USA</item>
+        <item>711|Uzbekistan</item>
+        <item>678|Vanuatu</item>
+        <item>379|Vatican City</item>
+        <item>58|Venezuela</item>
+        <item>84|Viet Nam</item>
+        <item>123|Virgin Islands of the United States</item>
+        <item>441|Wales</item>
+        <item>681|Wallis and Futuna Islands</item>
+        <item>685|Western Samoa</item>
+        <item>967|Yemen</item>
+        <item>381|Yugoslavia</item>
+        <item>382|Yugoslavia - Montenegro</item>
+        <item>3811|Yugoslavia - Serbia</item>
+        <item>260|Zambia</item>
+        <item>263|Zimbabwe</item>
+    </string-array>
+</resources>

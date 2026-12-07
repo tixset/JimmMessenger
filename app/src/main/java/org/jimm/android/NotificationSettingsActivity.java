@@ -14,7 +14,7 @@ public class NotificationSettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         ((ImageButton) findViewById(R.id.settingsBackButton)).setOnClickListener(v -> finish());
-        ((TextView) findViewById(R.id.settingsTitle)).setText("Notification settings");
+        ((TextView) findViewById(R.id.settingsTitle)).setText(R.string.ui_notification_settings);
         if (savedInstanceState == null) {
             getSupportFragmentManager()
                     .beginTransaction()

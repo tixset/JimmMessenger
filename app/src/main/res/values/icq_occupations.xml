@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="icq_occupations">
+        <item>Academic</item>
+        <item>Administrative</item>
+        <item>Art/Entertainment</item>
+        <item>College Student</item>
+        <item>Computers</item>
+        <item>Community &amp; Social</item>
+        <item>Education</item>
+        <item>Engineering</item>
+        <item>Financial Services</item>
+        <item>Government</item>
+        <item>High School Student</item>
+        <item>Home</item>
+        <item>ICQ - Providing Help</item>
+        <item>Law</item>
+        <item>Managerial</item>
+        <item>Manufacturing</item>
+        <item>Medical/Health</item>
+        <item>Military</item>
+        <item>Non-Government Organization</item>
+        <item>Professional</item>
+        <item>Retail</item>
+        <item>Retired</item>
+        <item>Science &amp; Research</item>
+        <item>Sports</item>
+        <item>Technical</item>
+        <item>University Student</item>
+        <item>Web Building</item>
+        <item>Other Services</item>
+    </string-array>
+</resources>

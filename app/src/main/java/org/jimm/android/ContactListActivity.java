@@ -3,9 +3,7 @@ package org.jimm.android;
 import android.os.Bundle;
 import android.content.Intent;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.EditText;
@@ -13,7 +11,6 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.view.View;
@@ -26,11 +23,17 @@ import org.jimm.android.logging.AppLogger;
 import org.jimm.android.model.Contact;
 import org.jimm.android.net.IcqGateway;
 import org.jimm.android.state.AppState;
+import org.jimm.android.state.ConnectionState;
+import org.jimm.android.state.AppState.ContactGroup;
+import org.jimm.android.ui.ContactListAdapter.GroupRow;
 import org.jimm.android.ui.ContactListAdapter;
 import org.jimm.android.ui.OwnStatusMenu;
+import org.jimm.android.ui.OwnXStatusDialog;
 import org.jimm.android.ui.PixelArt;
 import org.jimm.android.ui.StatusTextListAdapter;
 import org.jimm.android.ui.StatusSpriteProvider;
+import org.jimm.android.ui.XStatusSpriteProvider;
+import org.jimm.legacy.protocol.SsiPrivacy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,7 +44,13 @@ public class ContactListActivity extends AppCompatActivity {
     private ListView list;
     private TextView status;
     private ImageView ownStatusIcon;
-    private List<Contact> contacts;
+    private ImageView ownXStatusIcon;
+    private String requestedNicknameFor = "";
+    private static final String HIDE_OFFLINE = "ui_hide_offline";
+    private static final String SHOW_GROUPS = "ui_contact_groups";
+    private ImageView offlineToggle;
+    private ImageView groupsToggle;
+    private final Runnable connectionChanged = this::refreshContacts;
     private ContactListAdapter contactListAdapter;
     private final Handler blinkHandler = new Handler(Looper.getMainLooper());
     private boolean blinkOn;
@@ -50,15 +59,28 @@ public class ContactListActivity extends AppCompatActivity {
         public void run() {
             if (contactListAdapter != null) {
                 blinkOn = !blinkOn;
-                contactListAdapter.setBlinkOn(blinkOn);
-                contactListAdapter.refreshUnread();
-                contactListAdapter.notifyDataSetChanged();
+                contactListAdapter.blink(list, blinkOn);
             }
             blinkHandler.postDelayed(this, 600);
         }
     };
-        private final IcqGateway.NetworkDisconnectDelegate uiDisconnectDelegate =
-            () -> runOnUiThread(this::onNetworkDisconnected);
+    private String contactQuery = "";
+    private boolean refreshPending;
+    private final Runnable refreshAfterEvent = () -> {
+        refreshPending = false;
+        refreshContacts();
+    };
+
+    private void scheduleContactRefresh() {
+        if (refreshPending) return;
+        refreshPending = true;
+        blinkHandler.postDelayed(refreshAfterEvent, 32);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("contact_query", contactQuery);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -69,22 +91,17 @@ public class ContactListActivity extends AppCompatActivity {
         status = findViewById(R.id.screenStatus);
         list = findViewById(R.id.screenList);
 
-        title.setText("Contact list");
 
-        // Own status icon with popup menu – placed before the title text
         LinearLayout headerRow = (LinearLayout) title.getParent();
-        ownStatusIcon = new ImageView(this);
-        int iconSize = (int) (32 * getResources().getDisplayMetrics().density);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(iconSize, iconSize);
-        iconParams.setMarginStart((int)(8 * getResources().getDisplayMetrics().density));
-        iconParams.setMarginEnd((int)(4 * getResources().getDisplayMetrics().density));
-        iconParams.gravity = android.view.Gravity.CENTER_VERTICAL;
-        ownStatusIcon.setLayoutParams(iconParams);
-        ownStatusIcon.setBackground(obtainStyledAttributes(new int[]{android.R.attr.selectableItemBackgroundBorderless}).getDrawable(0));
-        ownStatusIcon.setClickable(true);
-        ownStatusIcon.setFocusable(true);
+        ownStatusIcon = createStatusButton(getString(R.string.ui_change_status));
+        ownXStatusIcon = createStatusButton(getString(R.string.ui_extended_status));
+        int inset = Math.round(getResources().getDisplayMetrics().density);
+        ownXStatusIcon.setPadding(inset, inset, inset, inset);
+        ownXStatusIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         headerRow.addView(ownStatusIcon, 0);
-        ownStatusIcon.setOnClickListener(v -> showStatusMenu(v));
+        headerRow.addView(ownXStatusIcon, 1);
+        ownStatusIcon.setOnClickListener(v -> showStatusMenu());
+        ownXStatusIcon.setOnClickListener(v -> showExtendedStatusMenu());
         updateOwnStatusIcon();
 
         // Show hamburger button that opens MainActivity
@@ -102,10 +119,12 @@ public class ContactListActivity extends AppCompatActivity {
         addBtn.setBackground(obtainStyledAttributes(new int[]{android.R.attr.selectableItemBackgroundBorderless}).getDrawable(0));
         addBtn.setImageResource(R.drawable.ic_plus);
         addBtn.setColorFilter(getThemeColorOnPrimary());
-        addBtn.setContentDescription("Add contact");
+        addBtn.setContentDescription(getString(R.string.ui_add_contact));
         ViewGroup parent = (ViewGroup) menuBtn.getParent();
         int menuIndex = parent.indexOfChild(menuBtn);
-        parent.addView(addBtn, menuIndex);
+        offlineToggle = addToggle(parent, menuIndex, getString(R.string.ui_hide_offline), HIDE_OFFLINE);
+        groupsToggle = addToggle(parent, menuIndex + 1, getString(R.string.ui_contact_groups), SHOW_GROUPS);
+        parent.addView(addBtn, menuIndex + 2);
         addBtn.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class)));
 
         menuBtn.setOnClickListener(v -> {
@@ -114,31 +133,114 @@ public class ContactListActivity extends AppCompatActivity {
             startActivity(i);
         });
 
+        var search = new androidx.appcompat.widget.SearchView(this);
+        search.setIconifiedByDefault(false);
+        search.setQueryHint(getString(R.string.contact_find_hint));
+        search.setMaxWidth(Integer.MAX_VALUE);
+        search.setFocusable(false);
+        ViewGroup screen = (ViewGroup) list.getParent();
+        screen.addView(search, screen.indexOfChild(list));
+        if (savedInstanceState != null) {
+            contactQuery = savedInstanceState.getString("contact_query", "");
+            search.setQuery(contactQuery, false);
+        }
+        search.setOnQueryTextListener(new androidx.appcompat.widget.SearchView.OnQueryTextListener() {
+            @Override public boolean onQueryTextSubmit(String query) {
+                search.clearFocus();
+                return true;
+            }
+
+            @Override public boolean onQueryTextChange(String query) {
+                contactQuery = query;
+                refreshContacts();
+                return true;
+            }
+        });
+        search.clearFocus();
         refreshContacts();
 
         list.setOnItemClickListener((p, v, pos, id) -> {
-            if (contacts.isEmpty()) {
-                return;
+            Object row = p.getItemAtPosition(pos);
+            if (row instanceof GroupRow) {
+                if (!contactQuery.trim().isEmpty()) return;
+                GroupRow group = (GroupRow) row;
+                preferences().edit().putBoolean(collapseKey(group.groupId()), !group.collapsed()).apply();
+                refreshContacts();
+            } else if (row instanceof Contact) {
+                Contact contact = (Contact) row;
+                Intent i = new Intent(this, ChatActivity.class);
+                i.putExtra(ChatActivity.EXTRA_CONTACT_UIN, contact.getUin());
+                startActivity(i);
             }
-            Contact c = contacts.get(pos);
-            Intent i = new Intent(this, ChatActivity.class);
-            i.putExtra(ChatActivity.EXTRA_CONTACT_UIN, c.getUin());
-            startActivity(i);
         });
 
         list.setOnItemLongClickListener((p, v, pos, id) -> {
-            if (contacts.isEmpty()) {
+            Object row = p.getItemAtPosition(pos);
+            if (row instanceof Contact) {
+                startActivity(ContactMenuActivity.intentFor(this, ((Contact) row).getUin()));
                 return true;
             }
-            Contact c = contacts.get(pos);
-            showContactContextMenu(c);
-            return true;
+            if (row instanceof GroupRow && ((GroupRow) row).groupId() != 0) {
+                showGroupContextMenu((GroupRow) row);
+                return true;
+            }
+            return false;
         });
+    }
+
+    private ImageView addToggle(ViewGroup parent, int index, String label, String key) {
+        ImageView icon = createStatusButton(label);
+        icon.setColorFilter(getThemeColorOnPrimary());
+        icon.setScaleType(ImageView.ScaleType.CENTER);
+        icon.setOnClickListener(v -> {
+            SharedPreferences prefs = preferences();
+            prefs.edit().putBoolean(key, !prefs.getBoolean(key, false)).apply();
+            refreshContacts();
+        });
+        parent.addView(icon, index);
+        return icon;
+    }
+
+    private SharedPreferences preferences() {
+        return PreferenceManager.getDefaultSharedPreferences(this);
+    }
+
+    private String collapseKey(int groupId) {
+        return "contact_group_collapsed/" + AppState.get(this).getRosterScope() + "/" + groupId;
+    }
+
+    private ImageView createStatusButton(String description) {
+        ImageView icon = new ImageView(this);
+        float density = getResources().getDisplayMetrics().density;
+        int size = Math.round(32 * density);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
+        params.setMarginStart(Math.round(4 * density));
+        params.setMarginEnd(Math.round(4 * density));
+        params.gravity = android.view.Gravity.CENTER_VERTICAL;
+        icon.setLayoutParams(params);
+        android.content.res.TypedArray attributes =
+                obtainStyledAttributes(new int[] {android.R.attr.selectableItemBackgroundBorderless});
+        icon.setBackground(attributes.getDrawable(0));
+        attributes.recycle();
+        icon.setFocusable(true);
+        icon.setContentDescription(description);
+        return icon;
     }
 
     private void updateOwnStatusIcon() {
         if (ownStatusIcon == null) return;
         AppState state = AppState.get(this);
+        TextView title = findViewById(R.id.screenTitle);
+        String uin = state.getCurrentUin();
+        if (uin.isEmpty()) uin = preferences().getString("acc_uin", "").trim();
+        String nickname = IcqGateway.cachedOwnNickname(this, uin);
+        String label = nickname.isEmpty() ? uin : nickname;
+        if (label.isEmpty()) label = getString(R.string.ui_contact_list);
+        title.setText(label);
+        title.setCompoundDrawablePadding(Math.round(4 * getResources().getDisplayMetrics().density));
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0,
+                state.isBirthdayBalloonEnabled() ? R.drawable.ic_birthday_balloon : 0, 0);
+        title.setContentDescription(state.isBirthdayBalloonEnabled() ? label + ", birthday balloon" : label);
         int idx = StatusSpriteProvider.indexForStatus(state.getStatus());
         android.graphics.Bitmap bm = StatusSpriteProvider.getIcon(this, idx);
         if (bm != null) {
@@ -146,49 +248,104 @@ public class ContactListActivity extends AppCompatActivity {
         } else {
             ownStatusIcon.setImageResource(android.R.drawable.presence_online);
         }
+        android.graphics.Bitmap extended = XStatusSpriteProvider.getIconForName(this, state.getXStatus());
+        if (extended != null) {
+            ownXStatusIcon.clearColorFilter();
+            ownXStatusIcon.setImageBitmap(extended);
+        } else {
+            ownXStatusIcon.setImageResource(R.drawable.ic_xstatus_none);
+            ownXStatusIcon.setColorFilter(getThemeColorOnPrimary());
+        }
+        ownXStatusIcon.setContentDescription(getString(R.string.contact_change_xstatus, org.jimm.android.ui.UiStatusLabels.extended(this, state.getXStatus())));
     }
 
-    private void showStatusMenu(View anchor) {
+    private void showExtendedStatusMenu() {
+        List<String> rows = java.util.Arrays.asList(XStatusSpriteProvider.getItems());
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.ui_extended_status)
+                .setAdapter(new StatusTextListAdapter(this, rows, true), (dialog, which) ->
+                        OwnXStatusDialog.select(this, rows.get(which), () -> {
+                            updateOwnStatusIcon();
+                            pushOwnStatus(true);
+                        }))
+                .show();
+    }
+
+    private void showStatusMenu() {
         List<String> rows = java.util.Arrays.asList(OwnStatusMenu.ITEMS);
         StatusTextListAdapter adapter = new StatusTextListAdapter(this, rows);
         new AlertDialog.Builder(this)
-                .setTitle("Select status")
+                .setTitle(R.string.ui_select_status)
                 .setAdapter(adapter, (d, which) -> {
                     String chosen = rows.get(which);
                     if (OwnStatusMenu.isSeparator(chosen)) {
                         return;
                     }
+                    if (OwnStatusMenu.HIDE_FROM_EVERYONE.equals(chosen)) {
+                        runGatewayAction(() -> IcqGateway.get(this).changePrivateStatus(SsiPrivacy.Mode.NOBODY.label()),
+                                org.jimm.android.ui.UiStatusLabels.privacy(this, SsiPrivacy.Mode.NOBODY), getString(R.string.list_update_failed));
+                        return;
+                    }
                     boolean shouldSync = OwnStatusMenu.applySelection(this, chosen);
                     updateOwnStatusIcon();
                     if (shouldSync) {
-                        new Thread(() -> {
-                            try {
-                                IcqGateway gw = IcqGateway.get(this);
-                                if (gw.isConnected()) {
-                                    gw.refreshStatus();
-                                }
-                            } catch (Exception ex) {
-                                AppLogger.logError("STATUS", "Failed to send status change", ex);
-                            }
-                        }, "status-update").start();
+                        pushOwnStatus(false);
                     }
                 })
                 .show();
+    }
+
+    private void pushOwnStatus(boolean verifyStatus) {
+        new Thread(() -> {
+            try {
+                IcqGateway gateway = IcqGateway.get(this);
+                if (gateway.isConnected()) {
+                    gateway.refreshStatus(result -> runOnUiThread(() -> {
+                        if (!isFinishing() && (result == IcqGateway.CommandResult.SENT
+                                || result == IcqGateway.CommandResult.CONFIRMED
+                                || result == IcqGateway.CommandResult.REJECTED)) toast(result.text(this));
+                    }), verifyStatus);
+                }
+            } catch (Exception ex) {
+                AppLogger.logError("STATUS", "Failed to send status change", ex);
+                runOnUiThread(() -> toast(getString(R.string.status_sync_error, UiErrors.describe(this, ex))));
+            }
+        }, "status-update").start();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         IcqGateway.setContactStatusDelegate(uin -> runOnUiThread(() -> {
-            refreshContacts();
-            updateOwnStatusIcon();
+            scheduleContactRefresh();
+            if (uin.isEmpty()) {
+                updateOwnStatusIcon();
+                requestOwnNickname();
+            }
         }));
-        IcqGateway.setIncomingMessageDelegate(uin -> runOnUiThread(this::refreshContacts));
-        IcqGateway.registerNetworkDisconnectDelegate(uiDisconnectDelegate);
+        IcqGateway.setIncomingMessageDelegate(uin -> runOnUiThread(this::scheduleContactRefresh));
+        ConnectionState.observe(connectionChanged);
         refreshContacts();
         updateOwnStatusIcon();
+        requestOwnNickname();
         blinkHandler.removeCallbacks(blinkRunnable);
         blinkHandler.post(blinkRunnable);
+    }
+
+    private void requestOwnNickname() {
+        AppState state = AppState.get(this);
+        String uin = state.getCurrentUin();
+        if (!state.isConnected() || uin.isEmpty() || uin.equals(requestedNicknameFor)) return;
+        requestedNicknameFor = uin;
+        new Thread(() -> {
+            try {
+                IcqGateway.get(this).requestOwnProfile((profile, error) -> runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) updateOwnStatusIcon();
+                }));
+            } catch (java.io.IOException ex) {
+                AppLogger.logWarn("INFO", "Could not load own nickname", ex);
+            }
+        }, "contact-list-nickname").start();
     }
 
     @Override
@@ -196,46 +353,91 @@ public class ContactListActivity extends AppCompatActivity {
         super.onPause();
         IcqGateway.setContactStatusDelegate(null);
         IcqGateway.setIncomingMessageDelegate(null);
-        IcqGateway.unregisterNetworkDisconnectDelegate(uiDisconnectDelegate);
+        ConnectionState.remove(connectionChanged);
         blinkHandler.removeCallbacks(blinkRunnable);
-    }
-
-    /**
-     * Called on UI thread when the network connection drops.
-     * IcqConnectionService handles the actual reconnect in background;
-     * here we only update the status label.
-     */
-    private void onNetworkDisconnected() {
-        android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        if (prefs.getBoolean("net_keep_conn", true)) {
-            status.setText("Disconnected. Reconnecting...");
-        } else {
-            status.setText("Disconnected");
-        }
+        blinkHandler.removeCallbacks(refreshAfterEvent);
+        refreshPending = false;
     }
 
     private void refreshContacts() {
         AppState state = AppState.get(this);
-        contacts = state.getContacts();
+        List<Contact> contacts = state.getContacts();
         applyContactSorting(state, contacts);
-        if (contacts.isEmpty()) {
-            List<String> rows = new ArrayList<>();
-            rows.add("No contacts loaded");
-            rows.add("Use Add/find user in main menu");
-            contactListAdapter = null;
-            list.setAdapter(new android.widget.ArrayAdapter<>(this, R.layout.menu_list_item, R.id.menuItemText, rows));
-        } else {
-            if (contactListAdapter == null) {
-                contactListAdapter = new ContactListAdapter(this, contacts);
-                contactListAdapter.setBlinkOn(blinkOn);
-                list.setAdapter(contactListAdapter);
-            } else {
-                contactListAdapter = new ContactListAdapter(this, contacts);
-                contactListAdapter.setBlinkOn(blinkOn);
-                list.setAdapter(contactListAdapter);
+        SharedPreferences prefs = preferences();
+        boolean hideOffline = prefs.getBoolean(HIDE_OFFLINE, false);
+        boolean showGroups = prefs.getBoolean(SHOW_GROUPS, false);
+        offlineToggle.setImageResource(hideOffline ? R.drawable.ic_contacts_offline_hidden
+                : R.drawable.ic_contacts_offline_visible);
+        offlineToggle.setContentDescription(hideOffline ? getString(R.string.contact_show_offline) : getString(R.string.contact_hide_offline));
+        groupsToggle.setImageResource(showGroups ? R.drawable.ic_contact_groups_enabled
+                : R.drawable.ic_contact_groups_disabled);
+        groupsToggle.setContentDescription(showGroups ? getString(R.string.contact_hide_groups) : getString(R.string.contact_show_groups));
+
+        String query = contactQuery.trim().toLowerCase(java.util.Locale.ROOT);
+        boolean filtering = !query.isEmpty();
+        List<Contact> visible = new ArrayList<>();
+        int online = 0;
+        var knownGroups = new java.util.HashSet<Integer>();
+        for (ContactGroup group : state.getContactGroups()) knownGroups.add(group.id());
+        var totals = new java.util.HashMap<Integer, Integer>();
+        var onlineCounts = new java.util.HashMap<Integer, Integer>();
+        for (Contact contact : contacts) {
+            String presence = contact.getStatus();
+            boolean isOnline = presence != null && !"Offline".equalsIgnoreCase(presence)
+                    && !"Unknown".equalsIgnoreCase(presence);
+            int groupId = contact.getServerItemId() > 0 && knownGroups.contains(contact.getServerGroupId())
+                    ? contact.getServerGroupId() : 0;
+            totals.merge(groupId, 1, Integer::sum);
+            if (isOnline) onlineCounts.merge(groupId, 1, Integer::sum);
+            if (isOnline) online++;
+            if ((isOnline || !hideOffline) && (!filtering || contact.getUin().contains(query)
+                    || safe(contact.getName()).toLowerCase(java.util.Locale.ROOT).contains(query))) {
+                visible.add(contact);
             }
         }
-        status.setText("Contacts: " + contacts.size());
+
+        int found = visible.size();
+        List<Object> rows = new ArrayList<>();
+        if (showGroups) {
+            for (ContactGroup group : state.getContactGroups()) {
+                List<Contact> members = new ArrayList<>();
+                for (Contact contact : visible) {
+                    if (contact.getServerItemId() > 0 && contact.getServerGroupId() == group.id()) {
+                        members.add(contact);
+                    }
+                }
+                if (filtering && members.isEmpty()) continue;
+                boolean collapsed = !filtering && prefs.getBoolean(collapseKey(group.id()), false);
+                rows.add(new GroupRow(group.id(), group.name(), collapsed, onlineCounts.getOrDefault(group.id(), 0), totals.getOrDefault(group.id(), 0)));
+                if (!collapsed) rows.addAll(members);
+                visible.removeAll(members);
+            }
+            if (!visible.isEmpty() || (!filtering && totals.getOrDefault(0, 0) > 0)) {
+                boolean collapsed = !filtering && prefs.getBoolean(collapseKey(0), false);
+                rows.add(new GroupRow(0, getString(R.string.contact_ungrouped), collapsed, onlineCounts.getOrDefault(0, 0), totals.getOrDefault(0, 0)));
+                if (!collapsed) rows.addAll(visible);
+            }
+        } else {
+            rows.addAll(visible);
+        }
+        if (rows.isEmpty()) {
+            if (filtering) rows.add(getString(R.string.contact_no_matches));
+            else rows.add(hideOffline && !contacts.isEmpty() ? getString(R.string.contact_no_online) : getString(R.string.contact_none_loaded));
+        }
+        if (contactListAdapter == null) {
+            contactListAdapter = new ContactListAdapter(this);
+            contactListAdapter.setBlinkOn(blinkOn);
+            list.setAdapter(contactListAdapter);
+        }
+        contactListAdapter.refreshUnread();
+        contactListAdapter.setRows(rows, list);
+        String count = getString(R.string.contact_online_count, online, contacts.size());
+        var phase = ConnectionState.phase();
+        var sync = ConnectionState.contactSync();
+        String notice = phase == ConnectionState.Phase.CONNECTED
+                ? (sync == ConnectionState.ContactSync.READY ? "" : sync.text(this)) : phase.text(this);
+        if (filtering) count += "  ·  " + getString(R.string.contact_matches, found);
+        status.setText(notice.isEmpty() ? count : count + "  ·  " + notice);
     }
 
     private void applyContactSorting(AppState state, List<Contact> values) {
@@ -251,9 +453,10 @@ public class ContactListActivity extends AppCompatActivity {
                     org.jimm.android.ui.StatusSpriteProvider.indexForStatus(a.getStatus()),
                     org.jimm.android.ui.StatusSpriteProvider.indexForStatus(b.getStatus()));
         } else {
+            var timestamps = state.getLastMessageTimestamps();
             comparator = (a, b) -> {
-                long ta = state.getLastMessageTimestamp(a.getUin());
-                long tb = state.getLastMessageTimestamp(b.getUin());
+                long ta = timestamps.getOrDefault(a.getUin(), 0L);
+                long tb = timestamps.getOrDefault(b.getUin(), 0L);
                 boolean aHasHistory = ta > 0L;
                 boolean bHasHistory = tb > 0L;
                 if (aHasHistory != bHasHistory) {
@@ -279,132 +482,85 @@ public class ContactListActivity extends AppCompatActivity {
         return typedValue.data;
     }
 
-    private void showContactContextMenu(Contact c) {
-        final List<String> actions = new ArrayList<>();
-        actions.add("Send message");
-        if (!c.isAuthorized()) {
-            actions.add("Check user status");
-        } else {
-            actions.add("Read status message");
-        }
-        actions.add("User details");
-        actions.add("Copy UIN to clipboard");
-        actions.add("Remove myself from contact list");
-        if (!c.isAuthorized()) {
-            actions.add("Request authorization");
-        }
-        actions.add("Allow adding you");
-        actions.add("Rename contact");
-        actions.add("Delete contact");
-
+    private void showGroupContextMenu(GroupRow group) {
         new AlertDialog.Builder(this)
-                .setTitle(c.getName())
-                .setItems(actions.toArray(new String[0]), (d, which) -> handleContactAction(c, actions.get(which)))
+                .setTitle(group.name())
+                .setItems(new String[]{getString(R.string.ui_rename_group), getString(R.string.label_delete_group)}, (dialog, which) -> {
+                    if (which == 0) {
+                        showRenameGroup(group);
+                    } else {
+                        showDeleteGroup(group);
+                    }
+                })
                 .show();
     }
 
-    private void handleContactAction(Contact c, String action) {
-        switch (action) {
-            case "Send message":
-                Intent i = new Intent(this, ChatActivity.class);
-                i.putExtra(ChatActivity.EXTRA_CONTACT_UIN, c.getUin());
-                startActivity(i);
-                break;
-            case "Check user status":
-                lookupUserStatus(c);
-                break;
-            case "Read status message":
-                toast("Status message: " + c.getStatus());
-                break;
-            case "User details":
-                lookupUserDetails(c);
-                break;
-            case "Copy UIN to clipboard":
-                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("uin", c.getUin()));
-                }
-                toast("UIN copied");
-                break;
-            case "Remove myself from contact list":
-                runGatewayAction(() -> IcqGateway.get(this).removeMyselfFromContactList(c.getUin()), "Remove-me request sent", "Failed to send remove-me request");
-                break;
-            case "Request authorization":
-                EditText reasonInput = new EditText(this);
-                reasonInput.setHint("Reason");
-                new AlertDialog.Builder(this)
-                        .setTitle("Request authorization")
-                        .setView(reasonInput)
-                        .setPositiveButton("Send", (d, w) -> runGatewayAction(
-                                () -> IcqGateway.get(this).requestAuthorization(c.getUin(), reasonInput.getText().toString().trim()),
-                                "Authorization request sent",
-                                "Failed to send authorization request"))
-                        .setNegativeButton("Cancel", null)
-                        .show();
-                break;
-            case "Allow adding you":
-                runGatewayAction(() -> {
-                    IcqGateway.get(this).sendAuthorizationReply(c.getUin(), true, "");
-                    c.setAuthorized(true);
-                    AppState.get(this).save(this);
-                }, "Authorization granted", "Failed to send authorization reply");
-                refreshContacts();
-                break;
-            case "Rename contact":
-                EditText input = new EditText(this);
-                input.setText(c.getName());
-                new AlertDialog.Builder(this)
-                        .setTitle("Rename contact")
-                        .setView(input)
-                        .setPositiveButton("Save", (d, w) -> {
-                            String name = input.getText().toString().trim();
-                            if (!name.isEmpty()) {
-                                runGatewayAction(() -> {
-                                    String oldName = c.getName();
-                                    c.setName(name);
-                                    IcqGateway gateway = IcqGateway.get(this);
-                                    if (gateway.isConnected()) {
-                                        gateway.renameContactOnServer(c, name);
-                                    }
-                                    AppState.get(this).save(this);
-                                    AppLogger.log("ROSTER", "Rename contact: " + c.getUin() + ", old='" + oldName + "', new='" + name + "'");
-                                }, "Contact renamed", "Failed to rename contact");
-                            }
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
-                break;
-            case "Delete contact":
-                new AlertDialog.Builder(this)
-                        .setTitle("Delete contact")
-                        .setMessage("Delete " + c.getName() + "?")
-                        .setPositiveButton("Delete", (d, w) -> {
-                            runGatewayAction(() -> {
-                                IcqGateway gateway = IcqGateway.get(this);
-                                if (gateway.isConnected()) {
-                                    gateway.deleteContactFromServer(c);
-                                }
-                                AppState st = AppState.get(this);
-                                st.removeContact(c.getUin());
-                                st.save(this);
-                                AppLogger.log("ROSTER", "Delete contact: " + c.getUin());
-                            }, "Contact deleted", "Failed to delete contact");
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
-                break;
-            default:
-                break;
+    private void showRenameGroup(GroupRow group) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(group.name());
+        input.selectAll();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.ui_rename_group)
+                .setView(input)
+                .setPositiveButton(R.string.ui_save, (dialog, which) -> {
+                    String name = input.getText().toString();
+                    runGatewayAction(() -> IcqGateway.get(this).renameContactGroup(group.groupId(), name),
+                            getString(R.string.group_renamed), getString(R.string.group_rename_failed));
+                })
+                .setNegativeButton(R.string.ui_cancel, null)
+                .show();
+    }
+
+    private void showDeleteGroup(GroupRow group) {
+        AppState state = AppState.get(this);
+        boolean hasMembers = state.getContacts().stream().anyMatch(
+                contact -> contact.getServerItemId() > 0 && contact.getServerGroupId() == group.groupId());
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.contact_delete_confirm, group.name()))
+                .setNegativeButton(R.string.ui_cancel, null);
+        if (!hasMembers) {
+            dialog.setPositiveButton(R.string.ui_delete, (d, which) -> deleteGroup(group.groupId(), 0)).show();
+            return;
         }
+
+        List<ContactGroup> destinations = state.getContactGroups();
+        destinations.removeIf(candidate -> candidate.id() == group.groupId());
+        if (destinations.isEmpty()) {
+            dialog.setMessage(R.string.ui_add_another_group_and_move_this_group_s_contacts_there_before_deleting_it)
+                    .setPositiveButton(R.string.ui_ok, null)
+                    .show();
+            return;
+        }
+        String[] names = destinations.stream().map(ContactGroup::name).toArray(String[]::new);
+        AlertDialog picker = dialog.setTitle(getString(R.string.group_move_before_delete, group.name()))
+                .setSingleChoiceItems(names, -1, null)
+                .setPositiveButton(R.string.ui_move_and_delete, (d, which) -> {
+                    int selection = ((AlertDialog) d).getListView().getCheckedItemPosition();
+                    if (selection >= 0) deleteGroup(group.groupId(), destinations.get(selection).id());
+                })
+                .create();
+        picker.setOnShowListener(ignored -> {
+            View button = picker.getButton(AlertDialog.BUTTON_POSITIVE);
+            button.setEnabled(false);
+            picker.getListView().setOnItemClickListener((parent, view, position, id) -> button.setEnabled(true));
+        });
+        picker.show();
+    }
+
+    private void deleteGroup(int groupId, int destinationId) {
+        runGatewayAction(() -> {
+            IcqGateway.get(this).deleteContactGroup(groupId, destinationId);
+            preferences().edit().remove(collapseKey(groupId)).apply();
+        }, getString(R.string.group_deleted), getString(R.string.group_delete_failed));
     }
 
     private void toast(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
-        status.setText(text);
     }
 
     private void runGatewayAction(GatewayAction action, String successText, String failurePrefix) {
-        status.setText(successText + "...");
+
         new Thread(() -> {
             try {
                 action.run();
@@ -414,124 +570,12 @@ public class ContactListActivity extends AppCompatActivity {
                 });
             } catch (Exception ex) {
                 AppLogger.logError("ROSTER", failurePrefix, ex);
-                runOnUiThread(() -> toast(failurePrefix + ": " + ex.getMessage()));
+                runOnUiThread(() -> {
+                    refreshContacts();
+                    toast(failurePrefix + ": " + UiErrors.describe(this, ex));
+                });
             }
         }, "contact-action").start();
-    }
-
-    private void lookupUserStatus(Contact c) {
-        status.setText("Checking status...");
-        new Thread(() -> {
-            try {
-                IcqGateway.get(this).searchUsers(c.getUin(), (results, error) -> runOnUiThread(() -> {
-                    if (error != null && !error.isEmpty()) {
-                        toast("Status lookup failed: " + error);
-                        return;
-                    }
-                    if (results.isEmpty()) {
-                        toast("User not found on server");
-                        return;
-                    }
-                    IcqGateway.SearchResult result = results.get(0);
-                    c.setStatus(result.getStatus());
-                    c.setAuthorized(!result.isRequiresAuthorization());
-                    AppState.get(this).save(this);
-                    refreshContacts();
-                    toast("Server status: " + result.getStatus());
-                }));
-            } catch (Exception ex) {
-                AppLogger.logError("SEARCH", "Failed to lookup user status for " + c.getUin(), ex);
-                runOnUiThread(() -> toast("Status lookup failed: " + ex.getMessage()));
-            }
-        }, "check-user-status").start();
-    }
-
-    private void lookupUserDetails(Contact c) {
-        status.setText("Loading user details...");
-        new Thread(() -> {
-            try {
-                IcqGateway gateway = IcqGateway.get(this);
-                if (!gateway.isConnected()) {
-                    runOnUiThread(() -> showUserDetailsDialog(c, null, null));
-                    return;
-                }
-                gateway.requestUserInfo(c.getUin(), (result, error) -> runOnUiThread(() -> {
-                    if (error != null && !error.isEmpty()) {
-                        new Thread(() -> {
-                            try {
-                                gateway.searchUsers(c.getUin(), (results, fallbackError) -> runOnUiThread(() -> {
-                                    if (fallbackError != null && !fallbackError.isEmpty()) {
-                                        showUserDetailsDialog(c, null, null);
-                                        return;
-                                    }
-                                    showUserDetailsDialog(c, null, results.isEmpty() ? null : results.get(0));
-                                }));
-                            } catch (Exception ex) {
-                                AppLogger.logError("INFO", "Fallback user details lookup failed for " + c.getUin(), ex);
-                                runOnUiThread(() -> showUserDetailsDialog(c, null, null));
-                            }
-                        }, "user-details-fallback").start();
-                        return;
-                    }
-                    showUserDetailsDialog(c, result, null);
-                }));
-            } catch (Exception ex) {
-                AppLogger.logError("INFO", "User details lookup failed for " + c.getUin(), ex);
-                runOnUiThread(() -> showUserDetailsDialog(c, null, null));
-            }
-        }, "user-details").start();
-    }
-
-    private void showUserDetailsDialog(Contact c, IcqGateway.UserInfo details, IcqGateway.SearchResult fallbackSearch) {
-        StringBuilder message = new StringBuilder();
-        String statusText = c.getStatus();
-        if (fallbackSearch != null) {
-            statusText = fallbackSearch.getStatus();
-        }
-        message.append("Name: ").append(c.getName())
-                .append("\nUIN: ").append(c.getUin())
-                .append("\nStatus: ").append(statusText)
-                .append("\nAuthorized: ").append(fallbackSearch != null ? (!fallbackSearch.isRequiresAuthorization() ? "yes" : "no") : (c.isAuthorized() ? "yes" : "no"));
-        if (details != null) {
-            if (!details.getNick().isEmpty()) {
-                message.append("\nNick: ").append(details.getNick());
-            }
-            String fullName = (details.getFirstName() + " " + details.getLastName()).trim();
-            if (!fullName.isEmpty()) {
-                message.append("\nReal name: ").append(fullName);
-            }
-            if (!details.getEmail().isEmpty()) {
-                message.append("\nEmail: ").append(details.getEmail());
-            }
-            if (!details.getCity().isEmpty()) {
-                message.append("\nCity: ").append(details.getCity());
-            }
-            if (!details.getHomePage().isEmpty()) {
-                message.append("\nHomepage: ").append(details.getHomePage());
-            }
-            if (!details.getAge().isEmpty()) {
-                message.append("\nAge: ").append(details.getAge());
-            }
-            if (!details.getGender().isEmpty()) {
-                message.append("\nGender: ").append(details.getGender());
-            }
-        } else if (fallbackSearch != null) {
-            if (fallbackSearch.getNick() != null && !fallbackSearch.getNick().isEmpty()) {
-                message.append("\nNick: ").append(fallbackSearch.getNick());
-            }
-            if (fallbackSearch.getName() != null && !fallbackSearch.getName().isEmpty()) {
-                message.append("\nReal name: ").append(fallbackSearch.getName());
-            }
-            if (fallbackSearch.getEmail() != null && !fallbackSearch.getEmail().isEmpty()) {
-                message.append("\nEmail: ").append(fallbackSearch.getEmail());
-            }
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("User details")
-                .setMessage(message.toString())
-                .setPositiveButton("OK", null)
-                .show();
-        status.setText("User details loaded");
     }
 
     private interface GatewayAction {

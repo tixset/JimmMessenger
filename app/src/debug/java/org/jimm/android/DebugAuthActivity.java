@@ -24,7 +24,7 @@ public class DebugAuthActivity extends Activity {
         // Get settings from SharedPreferences
         var prefs = PreferenceManager.getDefaultSharedPreferences(this);
         String uin = prefs.getString("acc_uin", "100002");
-        String password = prefs.getString("acc_password", "");
+        String password = CredentialStore.password(prefs);
         String server = prefs.getString("acc_server", "");
         if (server == null || server.trim().isEmpty()) {
             server = prefs.getString("net_server", "oscar.example.com");

@@ -22,7 +22,7 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_arrow_back"
             android:scaleType="center"
-            android:contentDescription="Back" />
+            android:contentDescription="@string/ui_back" />
 
         <TextView
             android:id="@+id/title"
@@ -33,7 +33,7 @@
             android:paddingTop="8dp"
             android:paddingEnd="12dp"
             android:paddingBottom="8dp"
-            android:text="Authorization"
+            android:text="@string/ui_authorization"
             android:textColor="?attr/colorOnPrimary"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -49,7 +49,7 @@
             android:id="@+id/uinInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="UIN"
+            android:hint="@string/ui_uin"
             android:inputType="number" />
 
         <EditText
@@ -57,7 +57,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:hint="Password"
+            android:hint="@string/ui_password"
             android:inputType="textPassword" />
 
         <Button
@@ -65,7 +65,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="Connect" />
+            android:text="@string/ui_connect" />
 
         <TextView
             android:id="@+id/authStatusText"
@@ -74,7 +74,7 @@
             android:layout_marginTop="10dp"
             android:textColor="?attr/colorOnSurface"
             android:textSize="13sp"
-            android:text="Ready" />
+            android:text="@string/ui_ready" />
 
     </LinearLayout>
 

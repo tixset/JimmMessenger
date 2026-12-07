@@ -4,3 +4,6 @@
 local.properties
 *.iml
 .idea/
+test_client/
+
+/legacy-core/bin/

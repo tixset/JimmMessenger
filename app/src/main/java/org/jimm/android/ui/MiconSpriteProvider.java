@@ -6,10 +6,12 @@ import android.graphics.BitmapFactory;
 
 import org.jimm.android.R;
 import org.jimm.android.state.AppState;
+import org.jimm.legacy.protocol.SsiPrivacy;
 
 public final class MiconSpriteProvider {
     public static final int ICON_CURRENT_STATUS = 100;
     public static final int ICON_CURRENT_XSTATUS = 101;
+    public static final int ICON_CURRENT_PRIVACY = 102;
 
     private static Bitmap connectIcon;
     private static Bitmap disconnectIcon;
@@ -28,6 +30,10 @@ public final class MiconSpriteProvider {
         }
         if (index == ICON_CURRENT_XSTATUS) {
             return XStatusSpriteProvider.getIconForName(context, AppState.get(context).getXStatus());
+        }
+        if (index == ICON_CURRENT_PRIVACY) {
+            SsiPrivacy.Mode mode = SsiPrivacy.Mode.fromLabel(AppState.get(context).getPrivateStatus());
+            return StatusSpriteProvider.getPrivacyIcon(context, mode);
         }
         if (cache == null || index < 0 || index >= cache.length) {
             return null;
@@ -62,6 +68,5 @@ public final class MiconSpriteProvider {
         cache[13] = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_menu_contacts);
         cache[14] = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_menu_change_password);
         cache[26] = logsIcon;
-        cache[27] = BitmapFactory.decodeResource(context.getResources(), R.drawable.ic_menu_contacts);
     }
 }

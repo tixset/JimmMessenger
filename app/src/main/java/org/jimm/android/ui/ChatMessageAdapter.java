@@ -18,10 +18,16 @@ import java.util.Locale;
 
 public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
     private final LayoutInflater inflater;
+    private final String highlightedId;
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
 
     public ChatMessageAdapter(Context context, List<ChatMessage> messages) {
+        this(context, messages, null);
+    }
+
+    public ChatMessageAdapter(Context context, List<ChatMessage> messages, String highlightedId) {
         super(context, 0, messages);
+        this.highlightedId = highlightedId;
         this.inflater = LayoutInflater.from(context);
     }
 
@@ -47,8 +53,12 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
         holder.bubbleContainer.setLayoutParams(rowParams);
 
         holder.bubble.setBackgroundResource(incoming ? R.drawable.bg_chat_incoming : R.drawable.bg_chat_outgoing);
-        holder.body.setText(message.getText());
-        holder.time.setText(timeFormat.format(message.getTimestamp()));
+        holder.body.setText(ChatSmiles.get(getContext()).render(getContext(), message.getText()));
+        holder.body.setTypeface(null, message.getId().equals(highlightedId)
+                ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        String time = timeFormat.format(message.getTimestamp());
+        String delivery = message.getDelivery().text(getContext());
+        holder.time.setText(delivery.isEmpty() ? time : time + " · " + delivery);
         holder.time.setGravity(incoming ? Gravity.START : Gravity.END);
         holder.body.setTextAlignment(incoming ? View.TEXT_ALIGNMENT_VIEW_START : View.TEXT_ALIGNMENT_VIEW_END);
 

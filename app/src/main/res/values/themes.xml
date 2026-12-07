@@ -3,11 +3,11 @@
     <style name="Theme.JimmAndroid" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Light theme: light blue header & highlights -->
         <item name="colorPrimary">#42A5F5</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorOnPrimary">#000000</item>
         <item name="colorControlActivated">#42A5F5</item>
         <item name="headerColor">#42A5F5</item>
         <item name="listHighlightColor">#4042A5F5</item>
-        <item name="chatActionTextColor">#FFFFFF</item>
+        <item name="chatActionTextColor">?attr/colorPrimary</item>
         <item name="android:statusBarColor">?attr/headerColor</item>
         <item name="android:navigationBarColor">?attr/headerColor</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>

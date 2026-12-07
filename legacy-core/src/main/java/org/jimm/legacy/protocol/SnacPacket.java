@@ -102,7 +102,7 @@ public class SnacPacket extends Packet {
 
         byte[] extData;
         byte[] data;
-        if (snacFlags == 0x8000) {
+        if ((snacFlags & 0x8000) != 0) {
             if (flapLength < 12) {
                 throw new ProtocolException(133, 1, "SNAC packet with extData too short");
             }

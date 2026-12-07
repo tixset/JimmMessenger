@@ -1,0 +1,30 @@
+<resources>
+    <string name="chat_texture">Chat background texture</string>
+    <string name="dialog_files">Files in this chat</string>
+    <string name="dialog_files_empty">No file transfers in this chat during this session</string>
+    <string name="contact_delete_with_history">Delete %1$s and clear the message history for this contact?</string>
+    <string-array name="chat_texture_entries">
+        <item>No texture</item>
+        <item>Paper grain</item>
+        <item>Dot grid</item>
+        <item>Linen</item>
+        <item>Graph paper</item>
+        <item>Diagonal stripes</item>
+        <item>Waves</item>
+        <item>Diamonds</item>
+        <item>Terrazzo</item>
+        <item>Star field</item>
+    </string-array>
+    <string-array name="chat_texture_values" translatable="false">
+        <item>none</item>
+        <item>paper</item>
+        <item>dots</item>
+        <item>linen</item>
+        <item>grid</item>
+        <item>diagonal</item>
+        <item>waves</item>
+        <item>diamonds</item>
+        <item>terrazzo</item>
+        <item>stars</item>
+    </string-array>
+</resources>

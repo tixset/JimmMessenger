@@ -3,10 +3,12 @@ package org.jimm.legacy.transport;
 import org.jimm.legacy.protocol.ConnectPacket;
 import org.jimm.legacy.protocol.DisconnectPacket;
 import org.jimm.legacy.protocol.Packet;
+import org.jimm.legacy.protocol.SnacPacket;
 import org.jimm.legacy.protocol.ToIcqSrvPacket;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -43,7 +45,7 @@ public class LegacyIcqSessionTest {
         public Packet readPacket() throws IOException {
             Packet packet = responses.pollFirst();
             if (packet == null) {
-                throw new IOException("No queued packet in FakeTransport");
+                throw new EOFException("Peer closed the connection");
             }
             return packet;
         }
@@ -93,6 +95,29 @@ public class LegacyIcqSessionTest {
         Assert.assertTrue(transport.sentPackets.get(1) instanceof ConnectPacket);
         Assert.assertEquals(1, transport.sentPackets.get(0).getSequence());
         Assert.assertEquals(2, transport.sentPackets.get(1).getSequence());
+    }
+
+    @Test
+    public void reportsTheStageAtWhichLoginConnectionClosed() {
+        assertEofAt(false, "waiting for the FLAP greeting");
+        assertEofAt(false, "after sending credentials, before receiving the login cookie",
+                new ConnectPacket(100));
+        assertEofAt(true, "waiting for the MD5 login key", new ConnectPacket(100));
+        assertEofAt(true, "after sending MD5 credentials, before receiving the login cookie",
+                new ConnectPacket(100), new SnacPacket(0x0017, 0x0007, 0, new byte[0], new byte[] {0, 1, 42}));
+    }
+
+    private void assertEofAt(boolean secureLogin, String expectedStage, Packet... responses) {
+        FakeTransport transport = new FakeTransport();
+        for (Packet response : responses) {
+            transport.enqueue(response);
+        }
+        LegacyIcqSession session = new LegacyIcqSession(transport);
+
+        EOFException failure = Assert.assertThrows(EOFException.class,
+                () -> session.requestAuthCookie("123456", "test", secureLogin, null));
+        Assert.assertTrue(failure.getMessage(), failure.getMessage().contains(expectedStage));
+        Assert.assertTrue(failure.getCause() instanceof EOFException);
     }
 
     @Test

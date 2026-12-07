@@ -2,8 +2,9 @@ package org.jimm.android.net;
 
 import org.jimm.android.logging.AppLogger;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import android.content.Context;
+
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -19,19 +20,21 @@ final class DirectFileTransferReceiver {
          * {@link PendingFileOffer#cancel()} on it (or the transfer will time out in 60 s).
          */
         PendingFileOffer onFileOffer(String fromUin, String fileName, int totalSize);
-        void onFileReceived(String fromUin, String fileName, File savedFile, int bytesReceived);
+        void onFileReceived(String fromUin, String fileName, int bytesReceived);
         void onReceiveError(String error);
+        void onOfferFinished(PendingFileOffer offer);
     }
 
-    private final File targetDir;
+    private final Context context;
     private final Listener listener;
 
     private volatile boolean running;
     private ServerSocket serverSocket;
     private Thread serverThread;
+    private Socket activeSocket;
 
-    DirectFileTransferReceiver(File targetDir, Listener listener) {
-        this.targetDir = targetDir;
+    DirectFileTransferReceiver(Context context, Listener listener) {
+        this.context = context;
         this.listener = listener;
     }
 
@@ -39,18 +42,24 @@ final class DirectFileTransferReceiver {
         if (running && serverSocket != null) {
             return serverSocket.getLocalPort();
         }
-        if (!targetDir.exists() && !targetDir.mkdirs()) {
-            throw new IOException("Cannot create target dir: " + targetDir.getAbsolutePath());
-        }
-        serverSocket = new ServerSocket(0);
+        ServerSocket bound = new ServerSocket(0);
+        serverSocket = bound;
         running = true;
-        serverThread = new Thread(this::acceptLoop, "dc-receiver");
+        serverThread = new Thread(() -> acceptLoop(bound), "dc-receiver");
         serverThread.start();
         return serverSocket.getLocalPort();
     }
 
     synchronized void stop() {
         running = false;
+        if (serverThread != null) serverThread.interrupt();
+        if (activeSocket != null) {
+            try {
+                activeSocket.close();
+            } catch (IOException ex) {
+                AppLogger.logWarn("FILE", "Failed to close incoming transfer socket", ex);
+            }
+        }
         if (serverSocket != null) {
             try {
                 serverSocket.close();
@@ -61,11 +70,20 @@ final class DirectFileTransferReceiver {
         }
     }
 
-    private void acceptLoop() {
+    private void acceptLoop(ServerSocket bound) {
         while (running) {
             try {
-                Socket socket = serverSocket.accept();
-                handleIncoming(socket);
+                try (Socket socket = bound.accept()) {
+                    synchronized (this) {
+                        if (!running) return;
+                        activeSocket = socket;
+                    }
+                    try {
+                        handleIncoming(socket);
+                    } finally {
+                        synchronized (this) { activeSocket = null; }
+                    }
+                }
             } catch (IOException ex) {
                 if (running && listener != null) {
                     AppLogger.logError("FILE", "Receiver socket error", ex);
@@ -76,10 +94,13 @@ final class DirectFileTransferReceiver {
     }
 
     private void handleIncoming(Socket socket) {
+        PendingFileOffer offer = null;
+        String outcome = "File transfer interrupted";
         try (Socket s = socket;
              InputStream in = s.getInputStream();
              OutputStream out = s.getOutputStream()) {
 
+            s.setSoTimeout(30_000);
             // 1. DC init handshake
             byte[] init = readFrame(in);
             if (init.length < 21 || getByte(init, 0) != 0xFF) {
@@ -99,117 +120,73 @@ final class DirectFileTransferReceiver {
                 throw new IOException("Unexpected file-init packet");
             }
             int totalSize = getDwordLE(initFt, 9);
-            if (totalSize < 0) totalSize = 0;
+            if (totalSize < 0 || getDwordLE(initFt, 5) != 1) {
+                throw new IOException("Unsupported file size or file count");
+            }
+            writeFrame(out, new byte[]{0x01});
 
-            // 3. Read file-start (we now know filename) — before ACKing, ask user
             byte[] startFt = readFrame(in);
             if (startFt.length < 8 || getByte(startFt, 0) != 0x02) {
                 throw new IOException("Unexpected file-start packet");
             }
             int nameLen = getByte(startFt, 2);
-            if (nameLen <= 0 || 4 + nameLen > startFt.length) nameLen = 1;
-            String fileName = new String(startFt, 4, Math.max(0, nameLen - 1)).trim();
-            if (fileName.isEmpty()) fileName = "received.bin";
+            if (nameLen <= 0 || 4 + nameLen > startFt.length) {
+                throw new IOException("Invalid filename length");
+            }
+            String fileName = ReceivedDownload.sanitize(new String(startFt, 4, nameLen - 1, StandardCharsets.UTF_8));
 
-            // 4. Ask user accept/reject
-            PendingFileOffer offer = null;
-            if (listener != null) {
-                offer = listener.onFileOffer(fromUin, fileName, totalSize);
-            }
-            boolean proceed = true;
-            if (offer != null) {
+            offer = listener.onFileOffer(fromUin, fileName, totalSize);
+            if (offer == null) return;
+            offer.setCancelAction(() -> {
                 try {
-                    proceed = offer.waitForDecision();
-                } catch (InterruptedException e) {
-                    AppLogger.logWarn("FILE", "Interrupted while waiting for incoming file decision", e);
-                    Thread.currentThread().interrupt();
-                    proceed = false;
+                    socket.close();
+                } catch (IOException ex) {
+                    AppLogger.logWarn("FILE", "Could not close cancelled transfer", ex);
                 }
-            }
-            if (!proceed) {
-                // send reject — close socket without sending ACKs
+            });
+            if (!offer.waitForDecision()) {
+                outcome = offer.timedOut() ? "File offer expired" : "File declined";
                 return;
             }
 
-            // 5. Send ACKs to start the transfer
-            writeFrame(out, new byte[]{0x01});
-
-            byte[] startAck = new byte[14];
-            startAck[0] = 0x03;
-            startAck[13] = 0x01;
-            writeFrame(out, startAck);
-
-            // 6. Receive file data with progress and cancel support
-            File outFile = uniqueFile(new File(targetDir, sanitize(fileName)));
-            int written = 0;
-            final PendingFileOffer finalOffer = offer;
-            try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                while (written < totalSize) {
-                    if (finalOffer != null && finalOffer.isCancelled()) {
-                        break;
-                    }
-                    byte[] chunk = readFrame(in);
-                    if (chunk.length < 1 || getByte(chunk, 0) != 0x06) {
-                        break;
-                    }
-                    int payloadLen = chunk.length - 1;
-                    int remains = totalSize - written;
-                    int toWrite = Math.min(payloadLen, remains);
-                    if (toWrite > 0) {
-                        fos.write(chunk, 1, toWrite);
-                        written += toWrite;
-                        if (finalOffer != null) {
-                            finalOffer.reportProgress(written, totalSize);
+            try (ReceivedDownload download = ReceivedDownload.create(context, fileName)) {
+                int written = 0;
+                try (OutputStream destination = download.open()) {
+                    byte[] startAck = new byte[14];
+                    startAck[0] = 0x03;
+                    startAck[13] = 0x01;
+                    writeFrame(out, startAck);
+                    while (written < totalSize) {
+                        if (offer.isCancelled()) return;
+                        byte[] chunk = readFrame(in);
+                        int size = chunk.length - 1;
+                        if (size <= 0 || size > totalSize - written || getByte(chunk, 0) != 0x06) {
+                            throw new IOException("Invalid file data frame");
                         }
+                        destination.write(chunk, 1, size);
+                        written += size;
+                        offer.reportProgress(written, totalSize);
                     }
-                    if (payloadLen <= 0) break;
                 }
-                fos.flush();
+                if (offer.isCancelled() || !running) return;
+                download.publish();
+                outcome = "Saved to " + download.path();
+                listener.onFileReceived(fromUin, download.path(), written);
             }
-
-            if (finalOffer == null || !finalOffer.isCancelled()) {
-                if (listener != null) {
-                    listener.onFileReceived(fromUin, fileName, outFile, written);
-                }
-            } else {
-                //noinspection ResultOfMethodCallIgnored
-                outFile.delete();
-            }
-        } catch (IOException ex) {
-            AppLogger.logError("FILE", "Direct receive failed", ex);
-            if (listener != null) {
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException ex) {
+            outcome = FileTransferTask.describe(ex);
+            if (running && (offer == null || !offer.isCancelled())) {
+                AppLogger.logError("FILE", "Direct receive failed", ex);
                 listener.onReceiveError("Direct receive failed: " + ex.getMessage());
             }
-        }
-    }
-
-    private static File uniqueFile(File base) {
-        if (!base.exists()) {
-            return base;
-        }
-        String name = base.getName();
-        String stem = name;
-        String ext = "";
-        int dot = name.lastIndexOf('.');
-        if (dot > 0) {
-            stem = name.substring(0, dot);
-            ext = name.substring(dot);
-        }
-        int i = 1;
-        while (true) {
-            File next = new File(base.getParentFile(), stem + "_" + i + ext);
-            if (!next.exists()) {
-                return next;
+        } finally {
+            if (offer != null) {
+                offer.finish(offer.isCancelled() ? "File transfer cancelled" : outcome);
+                listener.onOfferFinished(offer);
             }
-            i++;
         }
-    }
-
-    private static String sanitize(String name) {
-        if (name == null || name.trim().isEmpty()) {
-            return "received.bin";
-        }
-        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
     }
 
     private static byte[] readFrame(InputStream in) throws IOException {

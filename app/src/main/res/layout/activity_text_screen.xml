@@ -22,7 +22,7 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_arrow_back"
             android:scaleType="center"
-            android:contentDescription="Back" />
+            android:contentDescription="@string/ui_back" />
 
         <TextView
             android:id="@+id/textScreenTitle"
@@ -33,7 +33,7 @@
             android:paddingTop="8dp"
             android:paddingEnd="8dp"
             android:paddingBottom="8dp"
-            android:text="Screen"
+            android:text="@string/ui_screen"
             android:textColor="?attr/colorOnPrimary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -49,10 +49,18 @@
             app:srcCompat="@drawable/ic_more_vert"
             android:scaleType="center"
             android:visibility="gone"
-            android:contentDescription="Menu" />
+            android:contentDescription="@string/ui_menu" />
     </LinearLayout>
 
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/profileTabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:tabMode="scrollable" />
+
     <ScrollView
+        android:id="@+id/profileScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -66,6 +74,15 @@
             android:textSize="15sp" />
     </ScrollView>
 
+    <Button
+        android:id="@+id/textScreenAction"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/textScreenStatus"
         android:layout_width="match_parent"
@@ -76,7 +93,7 @@
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
         android:textColor="?attr/colorOnPrimary"
-        android:text="Ready"
+        android:text="@string/ui_ready"
         android:textSize="13sp" />
 
 </LinearLayout>

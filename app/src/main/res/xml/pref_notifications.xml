@@ -4,19 +4,25 @@
 
     <SwitchPreferenceCompat
         app:key="notif_enabled"
-        app:title="Show notifications in shade"
+        app:summary="@string/summary_notif_enabled"
+        app:title="@string/ui_show_notifications_in_shade"
         app:defaultValue="true" />
 
     <SwitchPreferenceCompat
         app:key="notif_sound"
-        app:title="Notification sound"
+        app:summary="@string/summary_notif_sound"
+        app:title="@string/ui_notification_sound"
         app:defaultValue="true"
         app:dependency="notif_enabled" />
 
     <SwitchPreferenceCompat
         app:key="notif_vibrate"
-        app:title="Vibration"
+        app:summary="@string/summary_notif_vibrate"
+        app:title="@string/ui_vibration"
         app:defaultValue="true"
         app:dependency="notif_enabled" />
 
+    <SwitchPreferenceCompat app:key="notif_only_closed"
+        app:title="@string/notif_only_closed" app:summary="@string/notif_only_closed_summary"
+        app:defaultValue="true" />
 </PreferenceScreen>

@@ -8,6 +8,7 @@ import org.jimm.legacy.protocol.ProtocolException;
 import org.jimm.legacy.protocol.SnacPacket;
 import org.jimm.legacy.protocol.ToIcqSrvPacket;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -47,6 +48,10 @@ public class LegacyIcqSession {
     private final AtomicInteger icqSequence = new AtomicInteger(0);
     private static final byte[] AIM_MD5_STRING = "AOL Instant Messenger (SM)".getBytes(StandardCharsets.ISO_8859_1);
 
+    public java.net.InetAddress getLocalAddress() {
+        return transport.getLocalAddress();
+    }
+
     public LegacyIcqSession() {
         this(new FlapSocketTransport());
     }
@@ -57,6 +62,10 @@ public class LegacyIcqSession {
 
     public void connect(String host, int port, int timeoutMs) throws IOException {
         transport.connect(host, port, timeoutMs);
+    }
+
+    void clearReadTimeout() throws IOException {
+        transport.clearReadTimeout();
     }
 
     public boolean isConnected() {
@@ -111,7 +120,7 @@ public class LegacyIcqSession {
         if (stageListener != null) {
             stageListener.onStage("Waiting for server hello...");
         }
-        Packet hello = readPacket();
+        Packet hello = readAuthPacket("before sending credentials, while waiting for the FLAP greeting");
         LegacyTrace.log("SESSION", "hello packet type=" + hello.getClass().getSimpleName());
         if (!(hello instanceof ConnectPacket)) {
             throw new ProtocolException(201, 1, "Expected ConnectPacket hello response");
@@ -129,7 +138,7 @@ public class LegacyIcqSession {
         if (stageListener != null) {
             stageListener.onStage("Waiting for auth cookie...");
         }
-        Packet response = readPacket();
+        Packet response = readAuthPacket("after sending credentials, before receiving the login cookie");
         LegacyTrace.log("SESSION", "auth response packet type=" + response.getClass().getSimpleName());
         if (!(response instanceof DisconnectPacket)) {
             throw new ProtocolException(201, 2, "Expected DisconnectPacket auth response");
@@ -159,7 +168,7 @@ public class LegacyIcqSession {
         sendPacket(buildClientHelloPacket());
         sendPacket(buildMd5KeyRequest(uin));
 
-        Packet keyResponse = readPacket();
+        Packet keyResponse = readAuthPacket("while waiting for the MD5 login key");
         if (!(keyResponse instanceof SnacPacket)) {
             throw new ProtocolException(201, 10, "Expected SNAC auth-key response");
         }
@@ -181,7 +190,7 @@ public class LegacyIcqSession {
         if (stageListener != null) {
             stageListener.onStage("Waiting for auth cookie...");
         }
-        Packet loginResponse = readPacket();
+        Packet loginResponse = readAuthPacket("after sending MD5 credentials, before receiving the login cookie");
         if (!(loginResponse instanceof SnacPacket)) {
             throw new ProtocolException(201, 13, "Expected SNAC auth response");
         }
@@ -208,6 +217,16 @@ public class LegacyIcqSession {
             stageListener.onStage("Auth cookie received");
         }
         return new AuthCookie(server, cookie);
+    }
+
+    private Packet readAuthPacket(String stage) throws IOException, ProtocolException {
+        try {
+            return readPacket();
+        } catch (EOFException cause) {
+            EOFException error = new EOFException("Server closed the connection " + stage + ".");
+            error.initCause(cause);
+            throw error;
+        }
     }
 
     private SnacPacket buildMd5KeyRequest(String uin) {

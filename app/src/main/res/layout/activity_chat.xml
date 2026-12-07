@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/chatScreen"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -24,7 +25,7 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_arrow_back"
             android:scaleType="center"
-            android:contentDescription="Back" />
+            android:contentDescription="@string/ui_back" />
 
         <TextView
             android:id="@+id/chatTitle"
@@ -33,12 +34,28 @@
             android:layout_weight="1"
             android:paddingStart="6dp"
             android:paddingEnd="4dp"
-            android:text="Chat"
+            android:text="@string/ui_chat"
             android:textColor="?attr/colorOnPrimary"
             android:textSize="18sp"
             android:textStyle="bold"
             android:ellipsize="end"
             android:maxLines="1" />
+
+        <ImageView
+            android:id="@+id/chatPresenceIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginStart="6dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/chatExtendedStatusIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginStart="4dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/chatMenuButton"
@@ -49,8 +66,22 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_more_vert"
             android:scaleType="center"
-            android:contentDescription="Chat menu" />
+            android:contentDescription="@string/ui_chat_menu" />
     </LinearLayout>
+
+    <Button
+        android:id="@+id/chatAuthorizationButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/auth_review"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/chatAddContactButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/ui_add_contact"
+        android:visibility="gone" />
 
     <ListView
         android:id="@+id/chatList"
@@ -79,7 +110,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="Message"
+            android:hint="@string/ui_message"
             android:minLines="1"
             android:maxLines="4"
             android:gravity="top"
@@ -87,17 +118,33 @@
             android:scrollbars="vertical" />
 
         <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/chatSmilesButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/ui_smiles"
+            app:srcCompat="@drawable/ic_chat_smile"
+            app:tint="?attr/colorOnSurface" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/chatSendButton"
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:layout_marginStart="6dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:backgroundTint="?attr/headerColor"
             android:tint="?attr/chatActionTextColor"
             app:srcCompat="@drawable/ic_send"
-            android:contentDescription="Send"
+            android:contentDescription="@string/ui_send"
             android:scaleType="center" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/chatConnection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/chatStatus"
@@ -109,7 +156,7 @@
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
         android:textColor="?attr/colorOnPrimary"
-        android:text="Ready"
+        android:text="@string/ui_ready"
         android:textSize="13sp" />
 
 </LinearLayout>

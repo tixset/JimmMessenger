@@ -2,82 +2,78 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <EditTextPreference
-        app:key="net_server"
-        app:title="Server"
-        app:defaultValue=""
-        app:summary="Set your own server address"
-        app:useSimpleSummaryProvider="true" />
+    <PreferenceCategory app:title="@string/ui_server">
 
-    <EditTextPreference
-        app:key="net_port"
-        app:title="Port"
-        app:defaultValue="5190"
-        app:useSimpleSummaryProvider="true"
-        android:inputType="number" />
+        <EditTextPreference
+            app:key="net_server"
+            app:title="@string/ui_server"
+            app:defaultValue=""
+            app:summary="@string/ui_set_your_own_server_address"
+            app:useSimpleSummaryProvider="true" />
 
-    <ListPreference
-        app:key="net_conn_type"
-        app:title="Connection type"
-        app:entries="@array/conn_type_entries"
-        app:entryValues="@array/conn_type_values"
-        app:defaultValue="socket"
-        app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:key="net_port"
+            app:title="@string/ui_port"
+            app:defaultValue="5190"
+            app:useSimpleSummaryProvider="true"
+            android:inputType="number" />
 
-    <SwitchPreferenceCompat
-        app:key="net_keep_conn"
-        app:title="Keep connection"
-        app:defaultValue="true" />
-
-    <EditTextPreference
-        app:key="net_ping_timeout"
-        app:title="Ping timeout (sec)"
-        app:defaultValue="120"
-        app:useSimpleSummaryProvider="true"
-        android:inputType="number" />
-
-    <SwitchPreferenceCompat
-        app:key="net_auto_reconnect"
-        app:title="Auto reconnect"
-        app:defaultValue="true" />
-
-    <SwitchPreferenceCompat
-        app:key="net_auto_connect"
-        app:title="Auto connect"
-        app:defaultValue="true" />
-
-    <PreferenceCategory app:title="Connection options">
-
-        <SwitchPreferenceCompat
-            app:key="net_secure_login"
-            app:title="Secure login (MD5, FLAP type 2)"
-            app:defaultValue="false" />
-
-        <SwitchPreferenceCompat
-            app:key="net_async"
-            app:title="Async transfer"
-            app:defaultValue="false" />
-
-        <SwitchPreferenceCompat
-            app:key="net_add_conn"
-            app:title="Additional connection"
-            app:defaultValue="false" />
+        <Preference app:key="net_test_server" app:title="@string/test_server" app:summary="@string/test_server_summary" />
 
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="HTTP connection only">
+    <PreferenceCategory app:title="@string/settings_proxy_category">
+        <Preference app:key="net_proxy_settings" app:title="@string/ui_proxy" />
+        <Preference app:key="net_test_proxy" app:title="@string/test_proxy"
+            app:summary="@string/test_proxy_summary" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/settings_file_route">
+        <EditTextPreference app:key="net_file_relay" app:title="@string/ui_oscar_file_relay"
+            app:defaultValue=""
+            app:dialogMessage="@string/ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t"
+            app:useSimpleSummaryProvider="true" android:inputType="textUri" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/ui_connection">
+
+        <SwitchPreferenceCompat
+            app:key="net_auto_connect"
+            app:summary="@string/summary_auto_connect"
+            app:title="@string/ui_auto_connect"
+            app:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            app:key="net_keep_conn"
+            app:summary="@string/summary_keep_connection"
+            app:title="@string/ui_keep_connection"
+            app:defaultValue="true" />
+
+        <SwitchPreferenceCompat
+            app:key="net_auto_reconnect"
+            app:summary="@string/summary_auto_reconnect"
+            app:title="@string/ui_auto_reconnect"
+            app:defaultValue="true" />
 
         <EditTextPreference
-            app:key="net_user_agent"
-            app:title="User-Agent"
-            app:defaultValue="unknown"
-            app:useSimpleSummaryProvider="true" />
+            app:key="net_authorization_timeout"
+            app:title="@string/ui_authorization_timeout_sec"
+            android:inputType="number" />
 
         <EditTextPreference
-            app:key="net_wap_profile"
-            app:title="WAP profile"
-            app:defaultValue="unknown"
-            app:useSimpleSummaryProvider="true" />
+            app:key="net_bos_timeout"
+            app:title="@string/ui_bos_session_timeout_sec"
+            android:inputType="number" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/ui_security">
+
+        <SwitchPreferenceCompat
+            app:key="net_secure_login"
+            app:summary="@string/summary_secure_login"
+            app:title="@string/ui_secure_login_md5_flap_type_2"
+            app:defaultValue="true" />
 
     </PreferenceCategory>
 

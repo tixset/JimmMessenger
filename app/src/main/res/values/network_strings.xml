@@ -1,0 +1,15 @@
+<resources>
+    <string name="test_proxy">Test proxy</string>
+    <string name="test_proxy_summary">Check the active proxy route to the login server</string>
+    <string name="test_proxy_connecting">Testing proxy…</string>
+    <string name="test_proxy_ok">Proxy tunnel established</string>
+    <string name="test_proxy_direct">The active route uses a direct connection. Select a proxy first.</string>
+    <string name="test_proxy_dns">DNS lookup failed</string>
+    <string name="test_proxy_connection">Could not connect to the proxy</string>
+    <string name="test_proxy_authentication">Proxy authentication failed</string>
+    <string name="test_proxy_certificate">The HTTPS proxy certificate could not be verified</string>
+    <string name="test_proxy_denied">The proxy policy denied access to the destination or port</string>
+    <string name="test_proxy_unreachable">The proxy could not reach the destination or did not specify why it refused the tunnel</string>
+    <string name="test_proxy_protocol">Proxy handshake failed</string>
+    <string name="test_proxy_config">Check your proxy and login server settings</string>
+</resources>

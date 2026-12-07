@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -11,10 +13,18 @@
     <application
         android:name=".JimmApp"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.JimmAndroid">
+        <activity android:name=".PreferenceSectionActivity" android:exported="false" />
+        <activity android:name=".AuthorizationRequestsActivity" android:exported="false" />
+        <activity android:name=".MessageSearchActivity" android:exported="false" />
+        <activity android:name=".FileTransfersActivity" android:exported="false" />
+        <activity android:name=".ConnectionStatusActivity" android:exported="false" />
+        <activity android:name=".ReceiveFileActivity" android:exported="false" />
         <activity
             android:name=".AuthorizationActivity"
             android:exported="false" />
@@ -75,20 +85,20 @@
             android:name=".PrivateListsActivity"
             android:exported="false" />
         <activity
+            android:name=".IgnoreListActivity"
+            android:exported="false" />
+        <activity
             android:name=".TrafficActivity"
             android:exported="false" />
         <activity
             android:name=".AboutActivity"
             android:exported="false" />
         <activity
-            android:name=".ChatActivity"
+            android:name=".ContactMenuActivity"
             android:exported="false" />
         <activity
-            android:name=".DebugAuthActivity"
-            android:exported="true" />
-        <activity
-            android:name=".DebugAutomationActivity"
-            android:exported="true" />
+            android:name=".ChatActivity"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -104,13 +114,8 @@
 
         <receiver android:name=".FileOfferReceiver" android:exported="false">
             <intent-filter>
-                <action android:name="org.jimm.android.FILE_OFFER_ACCEPT" />
+                <action android:name="org.jimm.android.FILE_OFFER_CANCEL" />
                 <action android:name="org.jimm.android.FILE_OFFER_REJECT" />
-            </intent-filter>
-        </receiver>
-        <receiver android:name=".DebugAutomationReceiver" android:exported="true">
-            <intent-filter>
-                <action android:name="org.jimm.android.DEBUG_AUTOMATION_RUN" />
             </intent-filter>
         </receiver>
     </application>

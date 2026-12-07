@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_texture">Текстура фона диалогов</string>
+    <string name="dialog_files">Файлы в этом диалоге</string>
+    <string name="dialog_files_empty">В этом сеансе в диалоге не было файловых передач</string>
+    <string name="contact_delete_with_history">Удалить %1$s и очистить историю сообщений с этим контактом?</string>
+    <string-array name="chat_texture_entries">
+        <item>Без текстуры</item>
+        <item>Зернистая бумага</item>
+        <item>Сетка из точек</item>
+        <item>Лён</item>
+        <item>Миллиметровка</item>
+        <item>Диагональные полосы</item>
+        <item>Волны</item>
+        <item>Ромбы</item>
+        <item>Терраццо</item>
+        <item>Звёздное поле</item>
+    </string-array>
+</resources>

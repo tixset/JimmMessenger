@@ -4,22 +4,22 @@
 
     <item
         android:id="@+id/menu_settings"
-        android:title="Settings"
+        android:title="@string/ui_settings"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_traffic"
-        android:title="Traffic"
+        android:title="@string/ui_traffic"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_about"
-        android:title="About"
+        android:title="@string/ui_about"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_exit"
-        android:title="Exit"
+        android:title="@string/ui_exit"
         app:showAsAction="never" />
 
 </menu>

@@ -1,0 +1,248 @@
+<resources>
+    <string-array name="icq_countries">
+        <item>93|Афганистан</item>
+        <item>355|Албания</item>
+        <item>213|Алжир</item>
+        <item>684|Американское Самоа</item>
+        <item>376|Андорра</item>
+        <item>244|Ангола</item>
+        <item>101|Ангилья</item>
+        <item>102|Антигуа</item>
+        <item>1021|Антигуа и Барбуда</item>
+        <item>5902|Антильские острова</item>
+        <item>54|Аргентина</item>
+        <item>374|Армения</item>
+        <item>297|Аруба</item>
+        <item>247|Остров Вознесения</item>
+        <item>61|Австралия</item>
+        <item>43|Австрия</item>
+        <item>994|Азербайджан</item>
+        <item>103|Багамы</item>
+        <item>973|Бахрейн</item>
+        <item>880|Бангладеш</item>
+        <item>104|Барбадос</item>
+        <item>120|Барбуда</item>
+        <item>375|Беларусь</item>
+        <item>32|Бельгия</item>
+        <item>501|Белиз</item>
+        <item>229|Бенин</item>
+        <item>105|Бермудские о-ва</item>
+        <item>975|Бутан</item>
+        <item>591|Боливия</item>
+        <item>387|Босния и Герцеговина</item>
+        <item>267|Ботсвана</item>
+        <item>55|Бразилия</item>
+        <item>106|Виргинские о-ва (Великобритания)</item>
+        <item>673|Бруней</item>
+        <item>359|Болгария</item>
+        <item>226|Буркина-Фасо</item>
+        <item>257|Бурунди</item>
+        <item>855|Камбоджа</item>
+        <item>237|Камерун</item>
+        <item>107|Канада</item>
+        <item>178|Канарские острова</item>
+        <item>238|Кабо-Верде</item>
+        <item>108|о-ва Кайман</item>
+        <item>236|Центрально-Африканская Республика</item>
+        <item>235|Чад</item>
+        <item>56|Чили</item>
+        <item>86|Китай</item>
+        <item>672|о-в Рождества</item>
+        <item>6102|Кокосовые о-ва</item>
+        <item>6101|Кокосовые острова</item>
+        <item>57|Колумбия</item>
+        <item>2691|Коморы</item>
+        <item>242|Республика Конго</item>
+        <item>243|Демократическая Республика Конго (Заир)</item>
+        <item>682|о-ва Кука</item>
+        <item>506|Коста-Рика</item>
+        <item>225|Кот-д’Ивуар</item>
+        <item>385|Хорватия</item>
+        <item>53|Куба</item>
+        <item>357|Кипр</item>
+        <item>42|Чехия</item>
+        <item>45|Дания</item>
+        <item>246|Диего-Гарсия</item>
+        <item>253|Джибути</item>
+        <item>109|Доминика</item>
+        <item>110|Доминиканская Республика</item>
+        <item>593|Эквадор</item>
+        <item>20|Египет</item>
+        <item>503|Сальвадор</item>
+        <item>240|Экваториальная Гвинея</item>
+        <item>291|Эритрея</item>
+        <item>372|Эстония</item>
+        <item>251|Эфиопия</item>
+        <item>298|Фарерские острова</item>
+        <item>500|Фолклендские о-ва</item>
+        <item>679|Фиджи</item>
+        <item>358|Финляндия</item>
+        <item>33|Франция</item>
+        <item>5901|Французские Антильские острова</item>
+        <item>594|Французская Гвиана</item>
+        <item>689|Французская Полинезия</item>
+        <item>241|Габон</item>
+        <item>220|Гамбия</item>
+        <item>995|Грузия</item>
+        <item>49|Германия</item>
+        <item>233|Гана</item>
+        <item>350|Гибралтар</item>
+        <item>30|Греция</item>
+        <item>299|Гренландия</item>
+        <item>111|Гренада</item>
+        <item>590|Гваделупа</item>
+        <item>671|Гуам</item>
+        <item>502|Гватемала</item>
+        <item>224|Гвинея</item>
+        <item>245|Гвинея-Бисау</item>
+        <item>592|Гайана</item>
+        <item>509|Гаити</item>
+        <item>504|Гондурас</item>
+        <item>852|Гонконг</item>
+        <item>36|Венгрия</item>
+        <item>354|Исландия</item>
+        <item>91|Индия</item>
+        <item>62|Индонезия</item>
+        <item>98|Иран</item>
+        <item>964|Ирак</item>
+        <item>353|Ирландия</item>
+        <item>972|Израиль</item>
+        <item>39|Италия</item>
+        <item>112|Ямайка</item>
+        <item>81|Япония</item>
+        <item>962|Иордания</item>
+        <item>705|Казахстан</item>
+        <item>254|Кения</item>
+        <item>686|Кирибати</item>
+        <item>850|Северная Корея</item>
+        <item>82|Южная Корея</item>
+        <item>965|Кувейт</item>
+        <item>706|Киргизия</item>
+        <item>856|Лаос</item>
+        <item>371|Латвия</item>
+        <item>961|Ливан</item>
+        <item>266|Лесото</item>
+        <item>231|Либерия</item>
+        <item>218|Ливия</item>
+        <item>4101|Лихтенштейн</item>
+        <item>370|Литва</item>
+        <item>352|Люксембург</item>
+        <item>853|Макао</item>
+        <item>389|Северная Македония</item>
+        <item>261|Мадагаскар</item>
+        <item>265|Малави</item>
+        <item>60|Малайзия</item>
+        <item>960|Мальдивы</item>
+        <item>223|Мали</item>
+        <item>356|Мальта</item>
+        <item>692|Маршалловы о-ва</item>
+        <item>596|Мартиника</item>
+        <item>222|Мавритания</item>
+        <item>230|Маврикий</item>
+        <item>269|Майотта</item>
+        <item>52|Мексика</item>
+        <item>691|Федеративные Штаты Микронезии</item>
+        <item>373|Молдова</item>
+        <item>377|Монако</item>
+        <item>976|Монголия</item>
+        <item>113|Монтсеррат</item>
+        <item>212|Марокко</item>
+        <item>258|Мозамбик</item>
+        <item>95|Мьянма</item>
+        <item>264|Намибия</item>
+        <item>674|Науру</item>
+        <item>977|Непал</item>
+        <item>31|Нидерланды</item>
+        <item>599|Нидерландские Антильские острова</item>
+        <item>114|Невис</item>
+        <item>687|Новая Каледония</item>
+        <item>64|Новая Зеландия</item>
+        <item>505|Никарагуа</item>
+        <item>227|Нигер</item>
+        <item>234|Нигерия</item>
+        <item>683|Ниуэ</item>
+        <item>6722|о-в Норфолк</item>
+        <item>47|Норвегия</item>
+        <item>968|Оман</item>
+        <item>92|Пакистан</item>
+        <item>680|Палау</item>
+        <item>507|Панама</item>
+        <item>675|Папуа — Новая Гвинея</item>
+        <item>595|Парагвай</item>
+        <item>51|Перу</item>
+        <item>63|Филиппины</item>
+        <item>48|Польша</item>
+        <item>351|Португалия</item>
+        <item>121|Пуэрто-Рико</item>
+        <item>974|Катар</item>
+        <item>262|Реюньон</item>
+        <item>40|Румыния</item>
+        <item>6701|Рота</item>
+        <item>7|Россия</item>
+        <item>250|Руанда</item>
+        <item>1141|Сент-Китс и Невис</item>
+        <item>122|Сент-Люсия</item>
+        <item>670|Сайпан</item>
+        <item>378|Сан-Марино</item>
+        <item>239|Сан-Томе и Принсипи</item>
+        <item>966|Саудовская Аравия</item>
+        <item>442|Шотландия</item>
+        <item>221|Сенегал</item>
+        <item>248|Сейшельские о-ва</item>
+        <item>232|Сьерра-Леоне</item>
+        <item>65|Сингапур</item>
+        <item>4201|Словакия</item>
+        <item>386|Словения</item>
+        <item>677|Соломоновы о-ва</item>
+        <item>252|Сомали</item>
+        <item>27|Южно-Африканская Республика</item>
+        <item>34|Испания</item>
+        <item>94|Шри-Ланка</item>
+        <item>290|о-в Св. Елены</item>
+        <item>115|Сент-Китс</item>
+        <item>508|Сен-Пьер и Микелон</item>
+        <item>116|Сент-Винсент и Гренадины</item>
+        <item>249|Судан</item>
+        <item>597|Суринам</item>
+        <item>268|Эсватини</item>
+        <item>46|Швеция</item>
+        <item>41|Швейцария</item>
+        <item>963|Сирия</item>
+        <item>886|Тайвань</item>
+        <item>708|Таджикистан</item>
+        <item>255|Танзания</item>
+        <item>66|Таиланд</item>
+        <item>6702|Тиниан</item>
+        <item>228|Того</item>
+        <item>690|Токелау</item>
+        <item>676|Тонга</item>
+        <item>117|Тринидад и Тобаго</item>
+        <item>216|Тунис</item>
+        <item>90|Турция</item>
+        <item>709|Туркменистан</item>
+        <item>118|Теркс и Кайкос</item>
+        <item>688|Тувалу</item>
+        <item>256|Уганда</item>
+        <item>380|Украина</item>
+        <item>971|ОАЭ</item>
+        <item>44|Великобритания</item>
+        <item>666|Неизвестно</item>
+        <item>598|Уругвай</item>
+        <item>1|США</item>
+        <item>711|Узбекистан</item>
+        <item>678|Вануату</item>
+        <item>379|Ватикан</item>
+        <item>58|Венесуэла</item>
+        <item>84|Вьетнам</item>
+        <item>123|Американские Виргинские острова</item>
+        <item>441|Уэльс</item>
+        <item>681|Уоллис и Футуна</item>
+        <item>685|Самоа</item>
+        <item>967|Йемен</item>
+        <item>381|Югославия</item>
+        <item>382|Югославия — Черногория</item>
+        <item>3811|Югославия — Сербия</item>
+        <item>260|Замбия</item>
+        <item>263|Зимбабве</item>
+    </string-array>
+</resources>

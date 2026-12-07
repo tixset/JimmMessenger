@@ -18,7 +18,7 @@ public class DebugSettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         ((ImageButton) findViewById(R.id.settingsBackButton)).setOnClickListener(v -> finish());
-        ((TextView) findViewById(R.id.settingsTitle)).setText("Debug settings");
+        ((TextView) findViewById(R.id.settingsTitle)).setText(R.string.ui_debug_settings);
         if (savedInstanceState == null) {
             getSupportFragmentManager()
                     .beginTransaction()

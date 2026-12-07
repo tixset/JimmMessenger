@@ -16,7 +16,7 @@ public class SettingsDetailActivity extends AppCompatActivity {
 
         String titleText = getIntent().getStringExtra(EXTRA_TITLE);
         if (titleText == null || titleText.isEmpty()) {
-            titleText = "Settings";
+            titleText = getString(R.string.ui_settings);
         }
 
         TextView title = findViewById(R.id.textScreenTitle);
@@ -28,14 +28,14 @@ public class SettingsDetailActivity extends AppCompatActivity {
 
         title.setText(titleText);
         if ("Network settings".equals(titleText)) {
-            body.setText("Server: login.icq.com:5190\nConnection timeout: 30 sec\nAuto reconnect: On");
+            body.setText(R.string.ui_server_login_icq_com_5190_connection_timeout_30_sec_auto_reconnect_on);
         } else if ("Interface settings".equals(titleText)) {
-            body.setText("Language: English\nMenu style: Classic\nStatus line: Enabled");
+            body.setText(R.string.ui_language_english_menu_style_classic_status_line_enabled);
         } else if ("Sound settings".equals(titleText)) {
-            body.setText("Message sound: On\nOnline sound: On\nTyping sound: Off");
+            body.setText(R.string.ui_message_sound_on_online_sound_on_typing_sound_off);
         } else {
-            body.setText("No settings available.");
+            body.setText(R.string.ui_no_settings_available);
         }
-        status.setText("Ready");
+        status.setText(R.string.ui_ready);
     }
 }

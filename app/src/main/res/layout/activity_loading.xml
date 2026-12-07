@@ -27,7 +27,7 @@
         android:layout_height="64dp"
         android:layout_gravity="center_horizontal"
         android:src="@drawable/logo"
-        android:contentDescription="Jimm logo"
+        android:contentDescription="@string/ui_jimm_logo"
         android:scaleType="fitCenter" />
 
     <Space
@@ -62,7 +62,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
-                android:text="Loading..."
+                android:text="@string/ui_loading"
                 android:textColor="#222222"
                 android:textSize="13sp"
                 android:paddingStart="8dp"
@@ -88,7 +88,7 @@
             android:paddingEnd="12dp"
             android:clickable="true"
             android:focusable="true"
-            android:text="Cancel"
+            android:text="@string/ui_cancel"
             android:textColor="#1A1A1A"
             android:textSize="13sp"
             android:textAllCaps="false" />

@@ -1,0 +1,501 @@
+0	Smile	Улыбка	10	:-)	:)	=)	=))	:-))	:))	+)	*GIGGLING*	*giggling*	:smile:
+1	Sad	Грусть	9	:-(	:(	+(	=(	:-((	:((	+((	=((	:sad:
+2	Ironic	Подмигиваю	4	;-)	;)	^_~	:wink:	*подмигиваю*
+3	Big Grin	ШирокаяУлыбка	15	:-D	:D	+D	=D	:-))))	:))))	=))))	*BIGGRIN*	*LOL*	*big_smile*	:biggrin:	:BIGGRIN:	*BIG_SMILE*	*BIG SMILE*	*big smile*	*широкая_улыбка*	*ШИРОКАЯ_УЛЫБКА*	*ШИРОКАЯ УЛЫБКА*	*широкая улыбка*	:ROFL:	:rofl:	ROFL	ROFL!	rofl	*lol*
+4	ROFL	Смех	10	*ROFL*	*ROTFL*	:-)))))	:-))))))	:)))))	:))))))	=)))))	=))))))	*laugh*	*LAUGH*	*смех*	*СМЕХ*
+5	Tongue	Дразнит	12	:-P	:P	:-p	:p	+P	=P	+p	=p	:-b	:b	+b	=b
+6	Embarrassed	Смущение	10	:-[	:[	(e)	(E)	:')	:'-)	=')	;'>	;-.	:blush:
+7	Shock	о_О	14	=-O	=O	=-o	=0	O_O	O_o	o_O	0_0	O_0	o_0	0_O	0_o	*WOW*	*wow*	О_о	о_О	О_О
+8	Mega Shock	Мегашок	2	*MEGA_SHOK*	*MEGA SHOCK*	*MEGA_SHOCK*
+9	Wacko	Устал	17	%)	%-)	:-$	:$	*WACKO*	:-[]	*%)*	:wacko:	:WACKO:	*:wacko:*	*:WACKO:*	*OUT*	*out*	:OUT:	:-S	:-s	8-s
+10	Cry	Хнык	7	:'(	:'-(	:"(	;-(	;(	='(	*CRY*
+11	Angel	Ангел	11	O:-)	O:)	O+)	O=)	0:-)	0:)	0+)	0=)	(A)	(a)	o:-)
+12	Threat	Угроза	10	*threat*	*THREAT*	>:o	>:O	>+O	>+o	>=O	>=o	:-@	*ANGRY*	*угроза*	*УГРОЗА*
+13	Devil	АццкийСотона	11	]:->	}:->	]:>	}:>	>:-]	>:]	(6)	*DIABLO*	*DEVIL*	*MAD*	:diablo:
+14	Boss	Босс	9	8-)	8)	B-)	B)	(H)	(h)	B-D	BD	B-|
+15	Drink	Бухло	7	*DRINK*	*BEER*	*beer*	(B)	(b)	:PEPSI:	:beer:
+16	Thumbs up	Во!	9	*THUMBS UP*	*THUMBSUP*	*GOOD*	(y)	(Y)	*THUMBS_UP*	*thumbsup*	*thumbs_up*	*thumbs up*
+17	Don't know	Ненаю	14	*DONT_KNOW*	*DONT KNOW*	*UNKNOWN*	*dont know*	*DONTKNOW*	*unknown	dontknow*	*dont_know*	*DON'T_KNOW*	*DON'T KNOW*	*don't know*	*DON'TKNOW*	don'tknow*	*don't_know*
+18	Yahoo	Ура!	2	*YAHOO*	*YAHOO!*
+19	Dance	Танец	2	*DANCE*	*dance*
+20	Ho-ho	Хохо	1	*HOHO*
+21	Stop	Стоп	2	*STOP*	*stop*	*стоп*	*СТОП*
+22	Cool	Крутой	8	\m/	*COOLBOY*	*SYSTEM*	m/	*m/*	*\m/*	:cool:	:yeah:
+23	Yesss	Да-а-а!	8	*YES!*	*YES*	*YEEES!*	*yes*	*:YES:*	*:yes:*	*YESS*	*yess*
+24	No	Неа	2	*NO*	*no*
+25	Suspirious	Бее	7	:-\	:-/	=/	=\	*BEEE*	:\	:/
+26	Tired	Устал	4	*TIRED*	*BOREDOM*	|-0	:boredom:
+27	Tease	Кривляюсь	6	*I'm_teasing_you*	*tease*	*TEASE*	*I'm teasing you*	*I'M_TEASING_YOU*	*I'M TEASING YOU*	*бее*	*ДРАЗНЮ*	*БЕЕ*	*дразню*
+28	Secret	Секрет	13	:-X	:-x	X:	x:	:-#	:#	*SECRET*	:secret:	*it's_a_secret*	*it'_a_secret*	*IT'S A SECRET*	*IT'S_A_SECRET*	*TSSS*	*тайна*	*ТАЙНА*
+29	This	Ето	2	*THIS*	*this*	*ЭТО*	*это*
+30	Victory	Победа	5	*victory*	*V*	*VICTORY*	*PIECE*	*vv*	*победа*	*ПОБЕДА*
+31	Bravo	Браво	8	*BRAVO*	:BRAVO:	:bravo:	:clapping:	*CLAPPING*	*bravo*	*:BRAVO:*	*:bravo:*	*БРАВО*	*браво*
+32	Jokingly	Шутка	4	*JOKINGLY*	8P	8p	*HAPPY*
+33	Sarcastic	Ржунимагу	1	*SARCASTIC*
+34	Crazy	Ыы?	5	*CRAZY*	:crazy:	*crazy*	*nerd*	*NERD*	*сумасшедший*	*СУМАСШЕДШИЙ*
+35	Kissed	Поцеловал	4	*KISSED*	*HEART*	*heart*	*kissed*
+36	Kissing	Целуется	15	*KISSING*	*FLYKISS*	*GIRLKISS* *FLYKISSING*	*FLY KISSING*	*FLY_KISSING*	*FLY KISSED*	*FLY_KISSED*	*FLY_KISS*	*FLY KISS*	*GIRL KISS*	*GIRL_KISS*	*GIRL_KISSED*	*GIRL KISSED*	*GIRL_KISSING*	*GIRL KISSING*
+37	Rose	Роза	10	@}->--	@}-:--	@>}---	(F)	(f)	@>--'---	@>--`---	@>}---`---	@}->-	@};-
+38	Heart	Ня	5	*GIVE_HEART*	*give_heart*	*pulse*	*give heart*	*GIVE HEART*
+39	In love	Влюблен	5	*IN_LOVE*	*INLOVE*	*IN LOVE*	*in_love*	*in love*
+40	Kiss	Поцелуй	9	:-*	:*	:-{}	:{}	+{}	={}	^.^	:kiss:	*KISS*
+41	Flirt	Флирт	1	*FLIRT*
+42	Sorry	Прости	4	*SORRY*	:sorry:	*sorry*	:SORRY:	*ПРОСТИТЕ*	*простите*
+43	King	Король	4	*KING*	*king*	*crown*	*CROWN*	*КОРОЛЬ*	*король*
+44	Whistle	Посвистываю	8	*YU*	*WHISTLE*	*I'm_whistling*	*I'M_WHISTLING*	*I'm whistling*	*I'M WHISTLING*	*whistling*	:-"	*ПОСВИСТЫВАЮ*	*посвистываю*
+45	Smoking	Курево	2	*SMOKE*	*SMOKING*
+46	Bomb	Бомба	1	@=
+47	Help	Помощь	5	*HELP*	*SOS*	*help*	*HELP_ME*	*HELP ME*	*СПАСИТЕ*	*спасите*
+48	Ermm	Дурак	12	:-|	:|	=|	*ERMM*	*ermm*	*wall*	*WALL*	*fool*	*FOOL*	ermm	ERMM	"ERMM"
+49	Beach	Пляж	4	*BEACH*	*beach*	*relax*	*:relax:*	*ПЛЯЖ*	*пляж*
+50	Acute	Остроумие	3	;D	;-D	*ACUTE*
+51	Sore	Побитый	6	*sore*	*SORE*	*VAVA*	*BLACK_EYE*	*BLACKEYE*	*BLACK EYE*	*ВАВА*	*вава*
+52	Hello	Привет	6	*hello*	*HELLO*	*hello!*	*HELLO!*	*Hello*	*:hello:*	*привет!*	*ПРИВЕТ!*	*привет*	*ПРИВЕТ*
+53	Bye	Пока	4	*goodbye*	*goodbye!*	*GOODBYE*	*GOODBYE!*	*пока*	*ПОКА*	*пока!*	*ПОКА!*
+54	Music	Музыка	2	[:-}	[:}	*музыка*	*МУЗЫКА*
+55	Hang	Ппц	4	X-)	X)	*HANG*	*hang*
+56	OK	Ладно	6	*OK*	OK	ok	:OK:	:ok:	*ok*
+57	Thanks	Пасиба	8	*thank*	*thanks*	*THANK*	*THANKS*	*MERCI*	*merci*	*:thanks:*	*big_thanks*	*спасибо*	*СПАСИБО*
+58	Pardon	Пардон	9	*PARDON*	*pardon*	=]	:PARDON:	:pardon:	*excuse_me*	*excuse me*	*EXCUSE_ME*	*EXCUSE ME*
+59	Joke	Шутка	4	*joke*	*JOKE*	*db*	:db:	*ШУТКА*	*шутка*
+60	Spiteful	Злорадство	4	*gloat*	*GLOAT*	*SPITEFUL*	*spiteful*	*злорадство*	*ЗЛОРАДСТВО*
+61	Shout	Крик	2	*SHOUT*	*shout*	*крик*	*КРИК*
+62	Panic	Паника	10	*panic*	*PANIC*	*SCARE*	*SCARED*	*shock_scare*	*shock scare*	*:shock_scare:*	*:SCARE:*	*:SCARED:*	*:shock scare:*	*паника*	*ПАНИКА*
+63	Sick	Фуу	15	:-!	:!	:-~	;-~	:(~	+(~	=(~	:bad:	*SICK*	;-!	;!	:X	:x	*DISGUSTED*	:*)
+64	Lazy	Ленивый	8	*LAZY*	*ASLEEP*	*SLEEPING*	*SLEEPY*	*lazy*	*asleep*	*sleeping*	*sleepy*
+65	Search	Ищу	4	*SEARCH*	*SEARCHING*	*searching*	*search*
+66	Strong	Сильный	4	*BB*	*STRONG*	*bb*	*strong*
+67	Wassup	Брат	9	*WASSUP*	*SUP*	*MAMBA*	:MAMBA:	*wassup*	*sup*	*mamba*	*:WASSUP:*	*:SUP:*
+68	Censored	Цензура	2	*CENSORED*	*censored*
+69	Scratch	ЧешемРепу	2	*SCRATCH*	*scratch*
+70	Sleep	Спит	5	*Sleep*	*LAZY*	*sleep*	*SLEEP*	*lazy*	*ЛЕНИВЫЙ*	*ленивый*
+71	Clever	Вумный	2	*clever*	*CLEVER*	*умный*	*УМНЫЙ*
+72	Music	Музыка	3	*Music*	*MUSIC*	*music*
+73	Fuck you	Показывает средний палец	13	*FUCKYOU*	*Fuck_you*	*Fuck*	*FUCK*	*fuck*	*fuck you*	*FUCK YOU*	*FUCKOFF*	*fuckoff*	*fuc..*	*FUC.. YOU*	*fuc...*	*FUC... YOU*
+74	Beauty	Красуюсь	4	*standing_in_beauty*	*standing in beauty*	*STANDING_IN_BEAUTY*	*STANDING IN BEAUTY*	*КРАСУЮСЬ*	*красуюсь*
+75	Werewolf	Оборотень	4	*girl_werewolf*	*GIRL_WEREWOLF*	*girl werewolf*	*GIRL WEREWOLF*
+76	Big boss	Босс	6	*big_boss*	*boss*	*BOSS*	*big boss*	*BIG BOSS*	*BIG_BOSS*	*большой_босс*	*босс*	*БОСС*	*БОЛЬШОЙ_БОСС*	*большой босс*	*БОЛЬШОЙ БОСС*
+77	Fever	Жар	4	*fever*	*FEVER*	*heat*	*HEAT*	*жар*	*ЖАР*
+78	Cold	Холодно	5	*coldly*	*cold*	*COLD*	*COLDLY*	*ZAMERZ*	*сoldly*	*холодно*	*ХОЛОДНО*
+79	She-Devil	Чертовка	3	*she-devil*	*SHE-DEVIL*	*GIRL_DEVIL*	*ЧЕРТОВКА*	*чертовка*
+80	My heart	ДарюСердце	1	*I'm_giving_you_my_heart*	*дарю_сердце*
+81	Read	Читаю	8	*read*	*READ*	*READING*	*reading*	*reads*	*READS*	*NEWSPAPER*	*newspaper*
+82	Russian	Русский	4	*russian*	*RUSSIAN*	*russian2*	*RUSSIAN2*	*РУССКИЙ*	*АЛКАШНЯ*	*русский*	*алкашня*
+83	Dwarf	Воин	2	*dwarf*	*DWARF*
+84	Vampire	Вампир	3	*vampire*	*VAMPIRE*	*bat*	*вампир*	*ВАМПИР*
+85	Law	Закон	6	*law*	*LAW*	*RTFM*	*kick*	*KICK*	*rtfm*	*ЗАКОН*	*закон*
+86	Cool smoke	Растаман	9	*SMOKE?*	*smoke?*	*Smoke?*	*rastaman*	*cool smoke*	*cool_smoke*	*RASTAMAN*	*COOL SMOKE*	*COOL_SMOKE*	*дунем?*	*ДУНЕМ?*
+87	Queen	Королева	4	*queen*	*QUEEN*	*princess*	*PRINCESS*	*королева*	*КОРОЛЕВА*	*принцесса*	*ПРИНЦЕССА*
+88	Nose	Ковыряюсь	3	*to_pick_ones_nose*	*nose*	*NOSE*
+89	No-no!	Ноно!	4	*NONO*	*nono*	*no-no*	*NO-NO*	*но-но*	*ноно*	*НОНО*	*НО-НО*
+90	Hospital	Медсестра	4	*medsister*	*HOSPITAL*	*MEDSISTER*	*hospital*	*МЕДСЕСТРА*	*медсестра*
+91	Pilot	Пилот	4	*crazy_pilot*	*crazy pilot*	*CRAZY_PILOT*	*CRAZY PILOT*
+92	Download	Качаю	2	*download*	*DOWNLOAD*
+93	Locomotive	Тутуу	2	*locomotive*	*LOCOMOTIVE*
+94	Magic	Гендальф	6	*MAGIC*	*WIZARD*	*magic*	*wizard*	*master*	*MASTER*
+95	Preved	Превед	3	*preved*	*Preved*	*PREVED*	*превед*	*ПРЕВЕД*
+96	Boxing	Врежу	5	*box*	*BOX*	*BOXING*	*boxing*	*SPORT*	*бокс*	*БОКС*
+97	Krasavcheg	Красавчег	2	*krasavcheg*	*KRASAVCHEG*	*КРАСАВЧЕГ*	*красавчег*
+98	Death	Смерть	7	*DEATH*	*death*	*SKULL*	*skull*	:skull:	8-X	8-x
+99	Drugs	Наркоман	2	*DRUGS*	*ti_narcoman_scuco?*	*ты_наркоман_сцука?!*	*ты_наркоман_сцуко?*
+100	Shit	Какашка	6	poo	POO	shit	SHIT	skita	SKITA
+101	Focus	Фокус	4	*focus*	*FOCUS*	*:FOCUS:*	*:focus:*	*ФОКУС*	*фокус*
+102	Question	Вопрос	1	*question*
+103	Angry	Злой	7	*ANGRY2*	*mad*	*MAD*	*mat*	*MAT*	:-@	*angry2*
+104	Exclamation	Восклицание	2	*exclamation*	*EXCLAMATION*
+105	Snoozer	Конец	2	*SNOOZER*	*snoozer*
+106	Birthday	ДеньРождения	4	*BIRTHDAY*	*BIRSDAY*	*birthday*	*birsday*
+107	Dog	Собака	4	*VIANNEN*	*dog*	*DOG*	*viannen*	*собака*	*СОБАКА*
+108	Cat	Киса	4	*CAT*	*KAT*	*kat*	*cat*	*кошка*	*киска*	*КИСКА*	*КОШКА*
+109	Pussy	Кошечка	2	*PUSS*	*puss*
+110	Bee	Пселка	2	*BEE*	*bee*	*пчелка*	*пчела*	*ПЧЕЛКА*	*ПЧЕЛА*
+111	Head ache	ГоловнаяБоль	6	*HEADACHE*	*headache*	*head_ache*	*HEAD_ACHE*	*HEAD ACHE*	*head ache*
+112	Rabbit	Кволик!	2	*RABBIT*	*rabbit*	*кролик*	*КРОЛИК*
+113	Play	Играю	7	*PLAY*	*Toys*	*toys*	*TOYS*	*play*	*playing*	*PLAYING*	*играю*	*ИГРАЮ*
+114	Ku-ku	Куку	4	*KU-KU*	*ku-ku*	*kuku*	*KUKU*
+115	Hunter	Охотник	4	*HUNTER*	*ohotnik*	*hunter*	*OHOTNIK*	*охотник*	*ОХОТНИК*
+116	AAA	А-а-а!	3	*AAA*	8-D	8-P
+117	Sweet	Конфетка	2	*sweet*	*SWEET*
+118	Robin gud	РобинГуд	5	*robin_gud*	*ROBIN_GUD*	*ROBIN GUD*	*ARCHER*	*archer*	*robin gud*	*робин гуд*	*робин_гуд*	*РОБИН_ГУД*	*РОБИН ГУД*
+119	Ice cream	Мороженка	4	*ICE-CREAM*	*ice-cream*	*ice*	*ICE*	*мороженое*	*МОРОЖЕНОЕ*
+120	Love2	Сердце	3	*Love2*	*love2*	*LOVE2*
+121	Erudite	Эрудит	2	*ERUDITE*	*erudite*
+122	Teddy	Мифка	2	*TEDDY*	*teddy*
+123	Scare2	Страх	2	*scare2*	*SCARE2*
+124	Ubey sebya	УбейСебя	1	*ubey sebya*	*убей_себя*	*убей себя*
+125	Fucking	Секс	2	*FUCKIN*	*fucking*,	*SEX*	*fucking*	*sex*	*секс*	*СЕКС*
+126	Hunger	Голодный	2	*hunger*	*HUNGER*	*голодный*	*ГОЛОДНЫЙ*
+127	Superstition	Суеверие	2	*superstition*	*SUPERSTITION*	*СУЕВЕРИЕ*	*суеверие*
+128	Yesss	Да-а-а!	2	*YESS!*	*yess!*	*есс*	*ЕСС*
+129	Figa	Фига	6	*fig*	*FIGA*	*figa*	*FIG*	:figa:	:FIGA:	*ФИГА*	*фига*
+130	Lovely	КакаяПрелесть	1	*how_lovely?*	*какая_прелесть...*
+131	Romantic	Романтика	1	*romantic*
+132	Hysteric	Истерика	4	*hysterics*	*hysteric*	*HYSTERIC*	*HYSTERICS*	*истерика*
+133	RIP	Покойся с миром	4	*rip*	*r.i.p.*	*RIP*	*R.I.P.*	*упокойся_с_миром*
+134	bl!	Ы!	2	*bl*	*bl!*	*ы*	*Ы*	*ы!*	*Ы!*
+135	Death	Смерть	1	*death*	*смерть*
+136	Toilet	Туалет	3	*toilet*	*TOILET*	*WC*	*туалет*	*унитаз*	*сортир*
+137	Paint	Рисую	4	*PAINT*	*paint*	*:PAINT:*	*:paint:*	*рисую*	*рисунок*	*рисоваю*
+138	Food	Кушаю	3	*food*	*FOOD*	(pl)	*няма-няма*	*еда*	*кушаю*
+139	Thumb down	Отстой!	15	*DOWN*	*down*	*thumb_down*	*THUMB_DOWN*	*thumb down*	*THUMB DOWN*	*thumbs_down*	*THUMBS_DOWN*	*thumbdown*	*THUMBS DOWN*	:no:	(n)	(N)	(no)	*thumbs down*	*отстой*	*ацтой*
+140	Ill	Болею	2	*ill*	*ILL*	*больной*	*болею*
+141	Shower	Душ	3	*shower*	*SHOWER*	*:wash:*	*душ*	*в душе*	*моюсь*
+142	Phone	Телефон	5	*PHONE*	*telephone*	*TELEPHONE*	*phone*	*CALL*	*телефон*	*звоню*	*ТЕЛЕФОН*
+143	Fuck!	Фак!	4	*fuck*	*fuck_u*	*fack u*	*FUCK*	*фак*	*фак_ю*	*фак ю*	*ФАК*
+144	Ninja	Ниндзя	6	|-)	*ninja*	*NINJA*	:NINJA:	:ninja:	[:|]	*ниндзя*	*нинзя*
+145	Botanik	Ботан	4	*BOTAN*	*botan*	*BOTANIK*	*botanik*	*ботан*	*ботаник*
+146	Koo-koo!	Куку!	2	*koo-koo*	*KOO-KOO*	*ку-ку*	*куку*
+147	Ass	Зад	6	(_|_)	*ass*	*ASS*	*kiss_my_ass*	*Kiss_my_ass*	(ass)	*задница*	*жопа*	*зад*
+148	Play	Играю	2	*play*	*playing*	*играю*	*игра*
+149	Tormozzz	Тормоз	6	*tormoz*	*TORMOZ*	*slowpoke*	*SLOWPOKE*	*Tormoz*	*SLOW*	*тормоз*	*ТОРМОЗ*
+150	Working	Работаю	16	*WORK*	*WORKING*	*work*	*working*	*heard_work*	*heard work*	*HEARD WORK*	*HEARD_WORK*	*hard_work*	*hard work*	*HARD WORK*	*HARD_WORK*	*moil*	*MOIL*	*job*	*JOB*	*тяжкая_работа*	*тяжкая работа*	*работа*	*работаю*	*ТЯЖКАЯ РАБОТА*	*ТЯЖКАЯ_РАБОТА*	*РАБОТА*	*РАБОТАЮ*
+151	Zawtoroj	Спрятался	6	*zawtoroj*	*invisible*	*INVISIBLE*	*ZAWTOROJ*	:ZAWTOROJ:	:zawtoroj:	*спрятался*
+152	Deer	Олень	2	*deer*	*DEER*	*олень*	*лось*
+153	Bouquet	Букет	13	*BOUQUET*	*bouquet*	*bucet*	*BUCET*	*BUKET*	*buket*	*flowers*	*flower*	*FLOWERS*	*FLOWER*	*many_flowers*	*MANY_FLOWERS*	*many flowers*	*букет*	*цветы*
+154	Piosmoke	Пионер	8	*PIOSMOKE*	*piosmoke*	*pioneer_smoke*	*pioneer smoke*	*PIONEER SMOKE*	*PIONEER_SMOKE*	*:pioneer_smoke:*	*:pioneer smoke:*
+155	Baby	Бэбик	3	*baby*	*BABY*	*:baby:*	*лялька*	*ЛЯЛЬКА*
+156	Sigh	И?	2	*SIGH*	*sigh*	*смотрит*
+157	Girl crazy	Дурочка	4	*girl_crazy*	*girl crazy*	*GIRL CRAZY*	*GIRL_CRAZY*	*дурочка*	*ДУРОЧКА*
+158	Girl cry	Плакаю	16	*GIRL_CRY*	*GIRL_CRAY*	*GIRL CRY*	*GIRL CRAY*	*girl cry*	*girl crying*	*girl_cry*	*girl_crying*	*cry_girl*	*CRY_GIRL*	*cry girl*	*CRY GIRL*	*crying_girl*	*CRYING_GIRL*	*crying girl*	*CRYING GIRL*
+159	Impossible	Ужас...	2	*IMPOSSIBLE*	*impossible*	*ужас*	*УЖАС*
+160	Idea!	Идея!	5	*IDEA*	*idea*	*EVRICA*	:idea:	:IDEA:	*идея*	*ИДЕЯ*	*ЭВРИКА*	*эврика*
+161	Understand?	Грузин	7	*BUBA*	*understand*	*UNDERSTAND*	*GRUSIN*	*grusin*	*GRUZIN*	*gruzin*	*понимаешь_да!*	*ПОНИМАЕШЬ_ДА!*	*понимаешь да!*	*ПОНИМАЕШЬ ДА!*	*понимаешь_да*	*ПОНИМАЕШЬ_ДА*	*понимаешь да*	*ПОНИМАЕШЬ ДА*	*грузин*	*мимино*	*МИМИНО*	*ГРУЗИН*
+162	Saper	Поп-корн	2	*SAPER*	*saper*	*popcorn*	*pop-corn*	*pop_corn*	*POPCORN*	*POP-CORN*	*POP_CORN*	*попкорн*
+163	Dream	Мммм...	6	*dream*	*DREAM*	*girl dream*	*GIRL DREAM*	*girl_dream*	*GIRL_DREAM*
+164	TV	Телик	2	*TV*	*tv*	*ТВ*	*тв*	*телевизор*
+165	Can't see	Ладофки	6	*can't_see*	*can't see*	*CAN'T_SEE*	*CAN'T SEE*	*:can't_see:*	*:can't see:*	*прятки*
+166	Fire	Спичка	1	*fire*	*спичка*	*спички*	*зажигаю*
+167	Write	Пишу	2	*WRITE*	*write*
+168	Chmok	Чмок	2	*chmok*	*CHMOK*	*чмок*	*ЧМОК*	*поцелуй*	*ПОЦЕЛУЙ*
+169	Warning you!	Предупреждаю	6	*warning_you!*	*warning_you*	*WARNING_YOU*	*WARNING_YOU!*	*warning you*	*warning you!*	*предупреждаю*	*ПРЕДУПРЕЖДАЮ*
+170	Come on!	Проехали	9	*come_on!*	*COME_ON!*	*come on!*	*COME ON!*	*come_on*	*COME_ON*	*come on*	*COME ON*	*all_good*	*проехали*	*ПРОЕХАЛИ*
+171	Gibe	Насмешка	2	*gibe*	*GIBE*	*насмешка*	*НАСМЕШКА*
+172	Farewell	Прощай	2	*farewell*	*FAREWELL*	*прощай*	*ПРОЩАЙ*	*прощай!*	*ПРОЩАЙ!*
+173	Declare	СтрелыДвигаю	6	*declare*	*DECLARE*	*pass_the_buck*	*pass the buck*	*PASS_THE_BUCK*	*PASS THE BUCK*	*стрелы_двигаю*	*СТРЕЛЫ_ДВИГАЮ*	*стрелы двигаю*	*СТРЕЛЫ ДВИГАЮ*
+174	I've winked	Подмигнул	4	*I've_winked_at*	*I'VE WINKED AT*	*I've winked at*	*I'VE_WINKED_AT*	*подмигнул*	*ПОДМИГНУЛ*
+175	I'm seeking	Ищю	4	*I'm_seeking*	*I'M_SEEKING*	*I'm seeking*	*I'M SEEKING*	*ищю*	*ИЩЮ*
+176	I'm kissing you	Целую	8	*I'm_kissing_you...*	*I'm_kissing_you*	*I'm kissing you...*	*I'm kissing you*	*I'M KISSING YOU*	*I'M KISSING YOU...*	*I'M_KISSING_YOU*	*I'M_KISSING_YOU...*	*целую*	*ЦЕЛУЮ*
+177	Girl in love	Влюбленная	2	*girl_in_love*	*GIRL_IN_LOVE*	*влюбленная*	*ВЛЮБЛЕННАЯ*	*влюблённая*	*ВЛЮБЛЁННАЯ*
+178	Pink glasses	РозовыеОчки	8	*PINK_GLASSES*	*pink glass*	*PINK GLASS*	*pink_glass*	*PINK_GLASS*	*pink_glasses*	*pink glasses*	*PINK GLASSES*	*розовые_очки*	*РОЗОВЫЕ_ОЧКИ*	*розовые очки*	*РОЗОВЫЕ ОЧКИ*
+179	Bye	Пока	4	*BYE*	*bye*	*BYE!*	*bye!*
+180	Feministka	Феминистка	4	*FEMINIST*	*feminist*	*feministka*	*FEMINISTKA*	*долой_носителей_пенисов!*	*долой_носителей_пенисов*	*долой носителей пенисов!*	*долой носителей пенисов*	*ДОЛОЙ_НОСИТЕЛЕЙ_ПЕНИСОВ!*	*ДОЛОЙ_НОСИТЕЛЕЙ_ПЕНИСОВ*	*ДОЛОЙ НОСИТЕЛЕЙ ПЕНИСОВ!*	*ДОЛОЙ НОСИТЕЛЕЙ ПЕНИСОВ*	*феминист*	*ФЕМИНИСТ*	*феминистка*	*ФЕМИНИСТКА*
+181	Lick	Устал	3	*eat_licklips*	*lick*	*LICK*	*устал*	*УСТАЛ*
+182	Butcher	Палач	2	*butcher*	*BUTCHER*	*палач*	*ПАЛАЧ*
+183	Horror	Ужас	2	*horror*	*HORROR*
+184	Hm...	Хм...	2	*hm*	*HM*	*хм*	*ХМ*
+185	Boasting	Хвастовство	2	*boasting*	*BOUSTING*	*хвастовство*	*ХВАСТОВСТВО*
+186	I'm thinking	Думаю	5	*hmmm*	*I'm_thinking*	*I'M_THINKING*	*I'm thinking*	*I'M THINKING*	*думаю*	*ДУМАЮ*
+187	Mmm yeah	Мда	4	*mmm_yeah*	*MMM_YEAH*	*mmm yeah*	*MMM YEAH*	*мда*	*МДА*
+188	Curtsy	Реверанс	2	*curtsy*	*CURTSY*	*реверанс*	*РЕВЕРАНС*
+189	Yes	Да	2	*yes*	*YES*	*да*	*ДА*
+190	Babruisk!	Бобруйск!	2	*beast_go_to_babruisk!*	*beast go to babruisk!*	*ф_бабруйск_животное!*	*ф_бабруйск_животное*	*ф бабруйск животное!*	*ф бабруйск животное*	*ф_бабруйск_животнайе!*	*ф_бабруйск_животнайе*	*ф бабруйск животнайе!*	*ф бабруйск животнайе*
+191	Punishment	Наказание	3	*punishment*	*Punishment*	*PUNISHMENT*	*наказание*	*НАКАЗАНИЕ*
+192	Suicide	Самоубийство	5	*SUICIDE*	*suicide*	*russian_roulette*	*SHOT*	*russian roulette*	*самоубийство*	*САМОУБИЙСТВО*
+193	I'm happy	Счастливый	7	*I'M_HAPPY*	*I'm_happy*	*I'm happy*	*I'M HAPPY*	*boast*	*BOAST*	<]	*счастливый*	*СЧАСТЛИВЫЙ*
+194	Agression	Агрессия	2	*agression*	*AGRESSION*	*агрессия*	*АГРЕССИЯ*
+195	Friends	Друзья	2	*friends*	*FRIENDS*	*друзья*	*ДРУЗЬЯ*
+196	Coquette	Кокетка	2	*coquette*	*COQUETTE*	*кокетка*	*КОКЕТКА*
+197	Faint	Обморок	2	*faint*	*FAINT*	*обморок*	*ОБМОРОК*
+198	Yow!	Ёу!	4	*yow!*	*YOW!*	*yu*	*YU*	*ёу*	*ЁУ*
+199	Dance jaga	Танец	4	*dance_jaga*	*dance jaga*	*DANCE_JAGA*	*DANCE JAGA*	*танец*	*ТАНЕЦ*
+200	Pilot	Пилот	2	*pilot*	*PILOT*	*пилот*	*ПИЛОТ*
+201	American	Американец	3	*AMERICAN*	*american*	*American*	*американец*	*АМЕРИКАНЕЦ*
+202	Touch	Прикосновение	2	*touch*	*TOUCH*	*прикосновение*	*ПРИКОСНОВЕНИЕ*
+203	Disgusting	Мерзкий	2	*disgusting*	*DISGUSTING*	*мерзкий_тип*	*мерзкий тип*	*МЕРЗКИЙ ТИП*	*МЕРЗКИЙ_ТИП*
+204	Eyes	Глазки	1	*) () (*	*строит глазки*	*строит_глазки*	*СТРОИТ_ГЛАЗКИ*	*СТРОИТ ГЛАЗКИ*
+205	Link	Ссылка	2	*link*	*LINK*
+206	Topic closed	ТемаЗакрыта	4	*topic_closed*	*TOPIC_CLOSED*	*topic closed*	*TOPIC CLOSED*
+207	Eye	Глаз	4	*eye*	*EYE*	*cyclop*	*CYCLOP*
+208	Neo	Нео	2	*neo*	*NEO*	*нео*	*НЕО*
+209	Trinity	Тринити	2	*trinity*	*TRINITY*	*тринити*	*ТРИНИТИ*
+210	Party	Тусняк	2	*party*	*PARTY*	*тусняк*	*ТУСНЯК*
+211	Histeric girl	Истеричка	1	*histeric_girl*	*истеричка*	*ИСТЕРИЧКА*
+212	Poison	Йад	3	*IAD*	*iad*	*yad*	*яд*	*ЯД*
+213	Shut Up!	Заткнись	6	*SHUTUP*	*shutup*	*SHUT_UP*	*SHUT UP*	*shut_up*	*shut up*
+214	Ooops...	Упс…	7	*OOPS*	*oops*	*OOOPS*	*ooops*	*Oops*	:oops:	ooops
+215	Scenic	Поэт	2	*scenic*	*SCENIC*
+216	Girl smoke	Курить	5	*GIRL_SMOKE*	*girl smoke*	*girl_smoke*	*GIRL SMOKE*	*:SMOKE:*	*курить*	*КУРИТЬ*
+217	Pyatocheg	Пяточёг	1	*pyatocheg*	*пяточёк*	*ПЯТОЧЁК*	*пяточёг*	*ПЯТОЧЁГ*
+218	Taunt	Палец	2	*taunt*	*TAUNT*
+219	Jester	Шут	6	*jester*	*JESTER*	*joker*	*JOKER*	*jocker*	*JOCKER*
+220	Hockey	Хоккей	4	*nhl_fight*	*hockey*	*NHL_FIGHT*	*HOCKEY*
+221	Qwerty	Клавиатура	2	*qwerty*	*QWERTY*
+222	Hehe	Хехе	2	*hehe*	*HEHE*
+223	Banan	Банан	4	*banan2*	*banan1*	*BANAN2*	*BANAN1*
+224	;-|	Недоволен	2	;-|	;|
+225	8-|	Моргает	5	8|	?-|	8-/	*BLINK*	*blink*	8-|
+226	Nirvana	Нирвана	2	*NIRVANA*	*nirvana*
+227	Ranting	Истерика	9	*ranting*	*RANTING*	*ISTERIKA*	*isterika*	*HISTERICS*	*:ISTERIKA:*	*:isterika:*	*:ranting:*	*:HISTERICS:*
+228	Whining	Слёзы	7	8(	8-[	8-(	8[	:-<	*WHINING*	*whining*
+229	Angry	Злость	4	>:-(	>:(	>-(	>:=(
+230	Banned!	Бан!	2	*BANNED*	*WARNING*
+231	Tongue out	Показывает язык	3	>:P	/;P	/;p
+232	Question	Вопрос	6	:-?	*:-?	:?	*???*	*:?*	*:-?*
+233	Uuuu	Уууу	2	X-.	x-.	Х-.	х-.
+234	Hidden	Спрятался	1	*hidden*
+235	Alcoholic	Алкаш	4	*ALCOHOLIC*	*alcoholic*	*drink drunk*	*drink_drunk*
+236	Girl drunk	Нажралась	5	*GIRL_DRINK*	*GIRL DRINK*	*GIRLDRINK*	*girl_drink*	*girl drink*
+237	Gun vinsent	Мафиози	4	*gun_vinsent*	*VINSENT*	*vinsent*	*gun vinsent*
+238	Shutnik	Шутник	10	:-]	*:-]*	*:-]	*shutnik*	*SHUTNIK*	*wutnik*	*WUTNIK*	*:wutnik:*	*:shutnik:*	*:WUTNIK:*	*шутник*	*ШУТНИК*
+239	Spy	Хитрый	3	:->	*:->*	:>	*хитрый*	*ХИТРЫЙ*
+240	Happy	Счастливый	3	*happy*	*:happy:*	*:HAPPY:*
+241	*:-)	Дефачка	5	*:-)	*:)	*=)	*:-D	*:D
+242	Tooth	Зуб	1	:-E	:-Е
+243	There!	Тама!	2	*show*	*SHOW*
+244	Worthy	НаКоленях	4	*worthy*	*WORTHY*	*poklon*	*POKLON*
+245	Disobedient	НеСлушай!	2	*DISOBEDIENT*	*disobedient*
+246	It's time...	Пора...	2	*time*	*TIME*
+247	Admin!	Админ!	6	*policia*	*POLICIA*	*police*	*POLICE*	*ADMIN*	*admin*	*полиция*	*ПОЛИЦИЯ*
+248	Maniac	Маньяк	2	*MANIAC*	*maniac*	*маньяк*	*МАНЬЯК*	*маниак*	*МАНИАК*
+249	Coffee	Кофе	6	*coffee*	*COFFEE*	*coffe*	*COFFE*	*tea*	*TEA*	*кофе*	*КОФЕ*	*чай*	*ЧАЙ*
+250	Tost	Тост	2	*TOST*	*tost*	*тост*	*ТОСТ*
+251	Hacker	Хакер	3	*comp_work*	*hacker*	*HACKER*	*хакер*	*ХАКЕР*
+252	Zvezdochet	Праздник	2	*ZVEZDOCHET*	*zvezdochet*	*звездочет*	*ЗВЕЗДОЧЕТ*
+253	Santa	Санта	6	*santa*	*SANTA*	*ded moroz*	*DED MOROZ*	*ded_moroz*	*DED_MOROZ*	*санта*	*САНТА*	*ДЕД МОРОЗ*	*дед мороз*	*дед_мороз*	*ДЕД_МОРОЗ*
+254	Snegurochka	Снегурко	2	*SNEGUROCHKA*	*snegurochka*	*снегурочка*	*СНЕГУРОЧКА*
+255	Elka	Ёлка	2	*ELKA*	*elka*	*ЁЛКА*	*ёлка*	*елка*	*ЕЛКА*
+256	Podarok	Подарок	2	*PODAROK*	*podarok*	*подарок*	*ПОДАРОК*
+257	Kir	ВДВ	2	*kir*	*KIR*	*вдв*	*ВДВ*
+258	Hitler	Гитлер	2	*hitler*	*HITLER*	*гитлер*	*ГИТЛЕР*	*Гитлер*
+259	Ravvin	Раввин	4	*ravvin*	*RAVVIN*	*ravin*	*RAVIN*,	*RAVIN*	*раввин*	*РАВВИН*
+260	Rock	Рок	8	*ROCK*	*rock*	*punk*	*PUNK*	*cool_punk*	*COOL_PUNK*	*cool punk*	*COOL PUNK*	*рок*	*РОК*	*рокер*	*РОКЕР*	*панк*	*ПАНК*
+261	Pioneer	Пионер	2	*pioneer*	*PIONEER*	*пионер*	*ПИОНЕР*
+262	Starik	Старик	2	*starik*	*STARIK*	*старик*	*СТАРИК*
+263	Shuffle	Мммм	2	*shuffle*	*SHUFFLE*
+264	Pogranec	Пограничнег	2	*pogranec*	*POGRANEC*	*пограничник*	*ПОГРАНИЧНИК*
+265	Fie!	Фи!	2	*fie*	*FIE*	*фи*	*ФИ*
+266	Smart boy	Бакалавр	2	*smart*	*SMART*
+267	Ghost	Привидение	3	*ghost*	*GHOST*	*maska*	*привидение*	*ПРИВИДЕНИЕ*	*маска*	*МАСКА*
+268	Cocktail	Коктейль	3	*water*	*WATER*	*:water:*	*drink*	*DRINK*	*:drink:*
+269	Exit	Выход	3	*exit*	*EXIT*	*:exit:*	*выход*	*ВЫХОД*
+270	Parovoz	Паровоз	2	*PAROVOZ*	*parovoz*	*паровоз*	*ПАРОВОЗ*
+271	Girl blum	Язык	4	*girl_blum*	*girl blum*	*GIRL_BLUM*	*GIRL BLUM*
+272	Chupa-chups	Чупачупс	3	*chupachups*	*CHUPACHUPS*	*Chupachups*
+273	Firebox	Камин	8	*firebox*	*FIREBOX*	*burn*	*BURN*	*:firebox:*	*:burn:*	:firebox:	:burn:	*камин*	*КАМИН*
+274	Mobile	Мобила	2	*MOBILE*	*mobile*	*мобила*	*МОБИЛА*
+275	Kaptain	Капитан	6	*kaptain*	*KAPTAIN*	*captain*	*CAPTAIN*	*:kaptain:*	*:KAPTAIN:*	*капитан*	*КАПИТАН*
+276	Martini	Мартини	4	*martini*	*MARTINI*	*:martini:*	*:MARTINI:*	*мартини*	*МАРТИНИ*
+277	Hi!	Хай!	4	*hi*	*hi!*	*HI!*	*HI*
+278	You heard	ТвоёСердце	2	*YOUHEARD*	*youheard*
+279	Don't love!	НеЛюблю!	6	*NOTLOVE*	*notlove*	*NOT LOVE*	*not love*	*NOT_LOVE*	*not_love*
+280	Titi-Fuck	Зонт	2	*TITI_FUCK*	*titi_fuck*	*PARASOL*	*parasol*	*umbrella*	*UMBRELLA*	*zont*	*ZONT*	*зонт*	*ЗОНТ*
+281	Pussy	Кошка	2	*PUSSY*	*pussy*
+282	Connie	Вяжет	2	*CONNIE*	*connie*
+283	Jockey	НаБеломКоне	4	*JOCKEY*	*jockey*	*jokey*	*JOKEY*
+284	Chase	Дверь	4	*CHASE*	*chase*	*DOOR*	*door*
+285	Moneybox	Копилка	2	*MONEYBOX*	*moneybox*	*копилка*	*КОПИЛКА*
+286	Window	Окно	2	*WINDOW*	*window*	*окно*	*ОКНО*
+287	Clown	Жонглёр	4	*CLOWN*	*clown*	*jongler*	*JONGLER*	*клоун*	*КЛОУН*	*ЖОНГЛЕР*	*ЖОНГЛЁР*	*жонглёр*	*жонглер*
+288	Cot	Кровать	2	*COT*	*cot*	*КРОВАТЬ*	*кровать*
+289	Glass	Зеркало	4	*GLASS*	*glass*	*MIRROR*	*mirror*	*ЗЕРКАЛО*	*зеркало*
+290	Swing	Качели	2	*SWING*	*swing*	*КАЧЕЛИ*	*качели*
+291	Kid	Ребёнок	2	*KID*	*kid*	*ребёнок*	*РЕБЁНОК*
+292	Festival	Фестиваль	2	*FESTIVAL*	*festival*	*фестиваль*	*ФЕСТИВАЛЬ*
+293	Shablon	Болельщик	2	*SHABLON*	*shablon*	*БОЛЕЛЬЩИК*	*болельщик*
+294	Example	Пионер	4	*EXAMPLE*	*example*	*pionerka*	*PIONERKA*
+295	Paladin	Паладин	2	*PALADIN*	*paladin*	*паладин*	*ПАЛАДИН*
+296	Orc	Орк	4	*ORC*	*orc*	*ORK*	*ork*	*орк*	*ОРК*
+297	Elf	Эльф	2	*ELF*	*elf*	*эльф*	*ЭЛЬФ*
+298	Assassin	Ассассин	2	*ASSASSIN*	*assassin*	*АССАССИН*	*ассассин*
+299	Aikido	Айкидо	2	*AIKIDO*	*aikido*	*АЙКИДО*	*айкидо*
+300	Offtopic!	Офф!	2	*OFFTOPIC*	*offtopic*	*ОФФ!*	*офф!*
+301	Fish	Рыба	2	*FISH*	*fish*	*рыба*	*РЫБА*
+302	Hi!	Привет!	2	*HI2*	*hi2*	*привет2*	*ПРИВЕТ2*
+303	Mail	Почтальон	2	*MAIL*	*mail*	*почта*	*ПОЧТА*
+304	Soccer	Футболист	4	*SOCCER*	*soccer*	*FOOTBALL*	*football*	*футболист*	*ФУТБОЛИСТ*	*футбол*	*ФУТБОЛ*
+305	Jumps	Прыжок	4	*JUMPS*	*jumps*	*JUMP*	*jump*	*прыжок*	*ПРЫЖОК*
+306	Cosmetic	Косметика	4	*KISMETIK*	*kismetik*	*COSMETIC*	*cosmetic*	*косметика*	*КОСМЕТИКА*
+307	Vulgarity	Пощечина	2	*VULGARITY*	*vulgarity*	*вульгарность*	*ВУЛЬГАРНОСТЬ*	*пощёчина*	*ПОЩЁЧИНА*
+308	Umnik	Умник	4	*UMNIK2*	*umnik2*	*UMNIK*	*umnik*	*умник*	*УМНИК*	*умник2*	*УМНИК2*
+309	Kiss	Поцелуй	2	*KISSS*	*kisss*
+310	Superman	Супермэн	2	*SUPERMAN*	*superman*	*супермэн*	*СУПЕРМЭН*
+311	Padonak	Падонаг	2	*PADONAK*	*padonak*	*падонак*	*падонок*	*ПАДОНАК*	*ПАДОНОК*	*падонаг*	*ПАДОНАГ*
+312	Appp!	Аррр!	4	*ARRR*	*arrr*	*appp*	*APPP*	*аррр*	*АРРР*
+313	Mda...	Мдя...	2	*MDA*	*mda*
+314	Sclerosis	Склероз	2	*SCLEROSIS*	*sclerosis*	*СКЛЕРОЗ*	*склероз*
+315	Stink	Неприятный запах	2	*STINK*	*stink*
+316	Blum	Язык	2	*BLUM2*	*blum2*
+317	Angry jumping	ЗлойПрыгает	4	*ANGRY_JUMPING*	*angry_jumping*	*ANGRY JUMPING*	*angry jumping*
+318	Secret	Секрет	2	*SECRET2*	*secret2*	*секрет2*	*СЕКРЕТ2*
+319	King	Король	2	*KING2*	*king2*	*КОРОЛЬ2*	*король2*
+320	Lamo	Ламер	3	*LAMER*	*lamer*	*lamo*	*ЛАМЕР*	*ламер*
+321	Polling	Репортер	2	*POLLING*	*polling*	*РЕПОРТЕР*	*репортер*
+322	Not again...	ОпятьНах...	2	*NOTAGAIN*	*notagain*
+323	All good	ВсёХорошо	2	*ALL GOOD*	*all good*
+324	Canon	Фотограф	2	*CANON*	*canon*
+325	Swoon	Обморок	2	*swoon*	*SWOON*
+326	Washing	Моюсь	2	*WASH*	*wash*
+327	Drum	Драмер	2	*DRUMS*	*drums*
+328	Guitar	Гитарист	2	*GUITAR*	*guitar*
+329	Time?!	Пора?!	2	*CLOCK*	*clock*
+330	Gymnastik	Штангист	4	*GYMMNASTIK*	*gymnastik*	*GYMNASIK*	*gymnasik*
+331	Dumb	Гимнастика	2	*DUMB*	*dumb*
+332	Eat	Еда	2	*EAT*	*eat*
+333	Unsure	Неуверен	2	*UNSURE*	*unsure*
+334	Book	Книженция	2	*BOOK*	*book*	*КНИГА*	*книга*
+335	PPC	Наладонник	2	*POCKET PC*	*pocket pc*
+336	Drunk	Бухой	2	*DRUNK*	*drunk*
+337	Komp	Программист	2	*KOMP*	*komp*
+338	Notes	Ноты	2	*NOTI*	*noti*
+339	Che!?	Что!?	2	*CHTO!?*	*chto!?*	*что!?*	*ЧТО!?*
+340	No mat!	БезМата!	2	*NOMATO*	*nomato*
+341	Ban!	Бан!	4	*BANN*	*BAN*	*to bath!*	*bath*
+342	Morpheus	Морфеус	2	*MORPHEUS*	*morpheus*
+343	Atata!	Атата!	2	*ATATA*	*atata*
+344	Relax!	Расслабься!	2	*RELAX*	*relax*
+345	Tickle	Щекотка	2	*TICKLE*	*tickle*
+346	Roller	Ролики	2	*ROLLER*	*roller*
+347	Dance2	Танец	2	*DANCE2*	*dance2*
+348	Hold tight	Обнимает	1	*hold_tight*	*ОБНИМАЕТ*	*обнимает*
+349	Kiss	Поцелуй	2	*KISS6*	*kiss6*
+350	Kiss	Поцелуй	2	*KISS2*	*kiss2*
+351	Kiss	Поцелуй	2	*KISS3*	*kiss3*
+352	Kiss	Поцелуй	2	*KISS4*	*kiss4*
+353	Serenade	Серенада	2	*SERENADE*	*serenade*
+354	Face	Мордо	2	*FACE*	*face*
+355	Poem	Рифмоплет	2	*POEM*	*poem*
+356	Grass	ПолетСТравкой	2	*GRASS*	*grass*
+357	Butterfly	Бабочка	2	*BUTTERFLY*	*butterfly*
+358	Wink	Подмигивает	2	*WINK*	*wink*
+359	Condom	Презерватив	4	*GANDON*	*SEKS*	*gandon*	*seks*
+360	Friends	Друзья	2	*friends2*	*FRIENDS2*
+361	Hemp	Конопля	2	*hemp*	*HEMP*
+362	Settled	Устроился	2	*settled*	*SETTLED*
+363	Sick	Болеет	2	*sick*	*SICK*
+364	Motorboat	Катер	2	*KATER*	*kater*
+365	Dumbbells	Гантели	2	*GANTELY*	*gantely*
+366	Black Frost	Чёрный Мороз	2	*BLACK_MOROZ*	*black_moroz*
+367	Erection	Эрекция	2	*STOYAK*	*stoyak*
+368	White flag	Белый флаг	2	*BELII_FLAG*	*belii_flag*
+369	Music box	Музыкальная шкатулка	2	*MUSIK_BOX*	*musik_box*
+370	Mail	Почта	3	*MAIL*	*mail*	*MAIL_2*
+371	Window	Окно	2	*OKNO*	*okno*
+372	Butterfly	Бабочка	2	*BABOCHKA*	*babochka*
+373	Cognac	Коньяк	2	*KONIYAK*	*koniyak*
+374	Skinhead	Скинхед	2	*SKINHAD*	*skinhad*
+375	Professor	Профессор наук	2	*PROFESSOR_NAUK*	*professor_nauk*
+376	Far away	Далеко	2	*DALEKO*	*daleko*
+377	Ball	Шарик	2	*SHARIK*	*sharik*
+378	Cyclist	Велосипедист	2	*VELLO_MAN*	*vello_man*
+379	Sack	Мешок	2	*RADS_MESHOK*	*rads_meshok*
+380	Egg	Яйцо	2	*YAICO*	*yaico*
+381	Quitting drinking	Бросаю пить	2	*BROSAYU_PITI*	*brosayu_piti*
+382	Dog is man's best friend	Собака — друг человека	2	*DOG_DRUG_MAN*	*dog_drug_man*
+383	Martian	Марсианин	2	*MARSIANIN*	*marsianin*
+384	Axe	Топор	2	*TOPOR*	*topor*
+385	Flower	Цветок	2	*CVETOK*	*cvetok*
+386	Blue Superman	Синий Супермен	2	*BLU_SUPER_MAN*	*blu_super_man*
+387	Sailboat	Парусник	2	*PRAROS*	*praros*
+388	Child	Ребёнок	2	*REBENOK*	*rebenok*
+389	Pacifier	Пустышка	2	*SOSKA*	*soska*
+390	Toy	Игрушка	2	*IGRUSHKA*	*igrushka*
+391	Bath time	Купание	2	*KUPKUPCHIK*	*kupkupchik*
+392	Crib	Кроватка	2	*KROVATKA*	*krovatka*
+393	Cheburnator	Чебурнатор	2	*CHEBURNATOR*	*cheburnator*
+394	Letter	Письмо	2	*PISMO*	*pismo*
+395	Star	Звезда	2	*ZVEZDA*	*zvezda*
+396	Dandy	Пижон	2	*PIJON*	*pijon*
+397	Baby	Ляля	2	*LYALYA*	*lyalya*
+398	Alternative style	Неформалка	2	*NIFORMALKA*	*niformalka*
+399	Flying chick	Полёт цыплёнка	2	*POLET_CIPI*	*polet_cipi*
+400	Frightened pioneer	Испуганный пионер	2	*ISPUGANII_PIONER*	*ispuganii_pioner*
+401	Hatching	Вылупление	2	*VILUPLENIE*	*viluplenie*
+402	Pulling pigtails	За косички	2	*ZA_KOSI*	*za_kosi*
+403	In a jar	В банке	2	*V_BANKE*	*v_banke*
+404	Chick with an egg	Цыплёнок с яйцом	2	*CIPA_S_YAICOM*	*cipa_s_yaicom*
+405	Chick	Цыплёнок	2	*CIPA*	*cipa*
+406	Popcorn	Попкорн	6	*popcorn*	*pop-corn*	*pop_corn*	*POPCORN*	*POP-CORN*	*POP_CORN*
+407	Hockey	Хоккей	2	*xOKKEI*	*xokkei*
+408	Bang	Бах!	2	*BAH*	*bah*
+409	Rap	Рэп	2	*REP3*	*rep3*
+410	Cross-country run	Кросс	2	*KROSSS*	*krosss*
+411	Fishing	Рыбалка	2	*RIBALKA*	*ribalka*
+412	Puppy	Пёсик	2	*PESA*	*pesa*
+413	Wearing glasses	В очках	2	*V_OCHKAX*	*v_ochkax*
+414	Go Russia!	Россия, вперёд!	2	*ROSSIYA_VPERID*	*rossiya_vperid*
+415	Purring cat	Мурлыка	1	*murlika*
+416	Calf	Тёлка	1	*telka*
+417	Pumpkin	Тыква	1	*tikva*
+418	Cherry	Вишенка	1	*vishenka*
+419	Prison	Тюрьма	1	*tyurma*
+420	Drum	Барабан	1	*baraban*
+421	Yellow card	Жёлтая карточка	1	*joltaya_kartochka*
+422	Balloon	Воздушный шар	1	*Vozdushnii_shar*
+423	Lemon	Лимон	1	*limon*
+424	Dozing	Дрёма	1	*drema*
+425	Mexican	Мексиканец	1	*meksikanec*
+426	Grandpa	Дедуля	1	*dedulya*
+427	By a cactus	У кактуса	1	*vozle_kaktusa*
+428	Beaten up by fans	Побили фанаты	1	*pobili_fanati*
+429	Sponge	Губка	1	*gubka*
+430	Camera	Фотоаппарат	1	*fotik*
+431	Airplane	Самолётик	1	*samoletik*
+432	Tree	Дерево	1	*derevo*
+433	No pictures	Нет картинок	1	*net_kartinok*
+434	Lullaby	Убаюкивает	1	*ubayukai*
+435	Russia supporter	Болельщик России	1	*fanat_rossii*
+436	On the road	По дороге	1	*po_daroge*
+437	Fish	Рыбки	1	*ribki*
+438	Deer	Олени	1	*oleni*
+439	Bubbles	Пузыри	1	*puziri*
+440	On the moon	На Луне	1	*na_lune*
+441	In a book	В книге	1	*v_knige*
+442	Kneading dough	Замешивает тесто	1	*mesim_testo*
+443	Watering flowers	Поливает цветы	1	*polivayu_cveti*
+444	Propeller hat	Шапка с пропеллером	1	*shapka_vertalet*
+445	Brewing a potion	Варит зелье	1	*varyu_zelie*
+446	Jack Sparrow	Джек Воробей	1	*jek_varobei*
+447	On a pony	На лошадке	1	*na_konyashke*
+448	Elvis	Элвис	1	*elvis*
+449	I am the sun	Я — солнце	1	*ya_solnce*
+450	Bat	Летучая мышь	1	*letuchaya_mishka*
+451	Postman	Почтальон	1	*pochtalion*
+452	One cent	Один цент	1	*odin_cent*
+453	Winter outside	Зима за окном	1	*zima_za_oknom*
+454	Cold	Простуда	1	*prastuda*
+455	Golden rain	Золотой дождь	2	*GOLD_DOJD*	*gold_dojd*
+456	Target shooting	Стрельба в тире	1	*tirtir*
+457	Football	Футбол	1	*futbol*
+458	Red hat	Красная шапка	1	*krasnaya_shapka*
+459	Hammer	Молоток	1	*molotok*
+460	Juggler	Жонглёр	1	*jangler*
+461	Rubik's Cube	Кубик Рубика	1	*kubik_rubik*
+462	Zimbabwe	Зимбабве	1	*zazimbabe*
+463	Playing	Играет	1	*igrayusi*
+464	Cowboy	Ковбой	1	*kavboi*
+465	Basketball	Баскетбол	1	*basketboll*
+466	Skiing	Лыжи	1	*lijii*
+467	Playing the flute	Играет на дудке	1	*igrayu_na_dudke*
+468	Tennis	Теннис	1	*Teniss*
+469	Sloth	Ленивец	1	*lenivec*
+470	Soldier	Солдатка	1	*saldatka*
+471	Grand piano	Рояль	1	*royal*
+472	Swimmer	Пловец	1	*plavec*
+473	Playing the accordion	Играет на аккордеоне	1	*na_akardione*
+474	Hair dryer	Фен	1	*fen*
+475	Playing the balalaika	Играет на балалайке	1	*na_baldirgane*
+476	Boxing	Бокс	1	*boks*
+477	Paratrooper	Десантник	1	*vdvshka*
+478	Artist	Художник	1	*hudojnik*
+479	Pirate captain	Капитан пиратов	1	*kapitan_pirats*
+480	Cleopatra	Клеопатра	1	*kleopatra*
+481	Native American	Коренной американец	1	*krasnokojii*
+482	Formula 1	Формула-1	1	*formula1*
+483	Diver	Водолаз	1	*vodolas*
+484	Crying	Плакса	1	*reva*
+485	Man in a hat	Мужчина в шляпе	1	*her_v_shlyape*
+486	ALF	Альф	1	*alf*
+487	Fresh newspaper	Свежая пресса	1	*svejaya_pressa*
+488	Under an umbrella	Под зонтиком	1	*pod_zontikom*
+489	Playing cards	Играет в карты	1	*v_karti*
+490	Riding a motorcycle	На мотоцикле	1	*na_motocikle*
+491	Witch	Ведьма	1	*vedma*
+492	Dusting	Вытирает пыль	1	*vitirayu_pil*
+493	Gallant snowman	Галантный снеговик	1	*golantnii_snegovik*
+494	Jar of pickles	Банка огурцов	1	*banka_ogurcov*
+495	Taking pills	Принимает таблетки	1	*primu_tabletki*
+496	Lion cub	Львёнок	1	*lvenok*
+497	Vagina	Вагина	2	*VAGINA*	*vagina*
+498	Anal sex	Анальный секс	2	*ONAL*	*onal*
+499	Zoophile	Зоофил	3	*ZOOFIL*	*zooFil*	*zoofil*
+500	Sex	Секс	2	*SEX*	*sex*

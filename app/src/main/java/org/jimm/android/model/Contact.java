@@ -1,5 +1,9 @@
 package org.jimm.android.model;
 
+import org.jimm.legacy.protocol.IcqPresence;
+import org.jimm.legacy.protocol.OscarClient;
+import org.jimm.legacy.protocol.QipXStatus;
+
 public class Contact {
     private final String uin;
     private String name;
@@ -13,8 +17,13 @@ public class Contact {
     private int dcType;
     private String dcInternalIp;
     private String dcExternalIp;
+    private OscarClient client = OscarClient.UNKNOWN;
     private String xStatus;
     private String xStatusText;
+    private volatile long signonMillis;
+    private volatile boolean birthdayBalloon;
+    private volatile boolean birthdayCapability;
+    private volatile String profileBirthday = "";
 
     public Contact(String uin, String name, String status) {
         this(uin, name, status, true);
@@ -26,10 +35,10 @@ public class Contact {
 
     public Contact(String uin, String name, String status, boolean authorized, int serverGroupId, int serverItemId) {
         this.uin = uin;
-        this.name = name;
+        setName(name);
         this.status = status;
         this.authorized = authorized;
-        this.serverGroupId = serverGroupId <= 0 ? 1 : serverGroupId;
+        this.serverGroupId = Math.max(0, serverGroupId);
         this.serverItemId = Math.max(0, serverItemId);
         this.dcInternalIp = "";
         this.dcExternalIp = "";
@@ -46,7 +55,16 @@ public class Contact {
     }
 
     public void setName(String name) {
-        this.name = name;
+        this.name = name == null || name.trim().isEmpty() ? uin : name.trim();
+    }
+
+    public static String legacyDisplayName(String uin, String name) {
+        String alias = name == null ? "" : name.trim();
+        return alias.isEmpty() || alias.equals("User") || alias.equals("User " + uin) ? uin : alias;
+    }
+
+    public static String labelWithUin(String uin, String name) {
+        return name.equals(uin) ? uin : name + " (" + uin + ")";
     }
 
     public String getStatus() {
@@ -55,6 +73,41 @@ public class Contact {
 
     public void setStatus(String status) {
         this.status = status;
+        if ("Offline".equalsIgnoreCase(status)) {
+            signonMillis = 0;
+            birthdayBalloon = false;
+            birthdayCapability = false;
+        }
+    }
+
+    public long getSignonMillis() {
+        return signonMillis;
+    }
+
+    public void setSignonMillis(long signonMillis) {
+        this.signonMillis = signonMillis;
+    }
+
+    public boolean hasBirthdayBalloon() {
+        String birthday = profileBirthday;
+        return birthdayBalloon || birthdayCapability || (!birthday.isEmpty()
+                && IcqPresence.isBirthdayToday(birthday, java.util.Calendar.getInstance()));
+    }
+
+    public String getProfileBirthday() {
+        return profileBirthday;
+    }
+
+    public void setProfileBirthday(String birthday) {
+        profileBirthday = birthday == null ? "" : birthday;
+    }
+
+    public void setBirthdayBalloon(boolean birthdayBalloon) {
+        this.birthdayBalloon = birthdayBalloon;
+    }
+
+    public void setBirthdayCapability(boolean enabled) {
+        birthdayCapability = enabled;
     }
 
     public boolean isAuthorized() {
@@ -70,7 +123,7 @@ public class Contact {
     }
 
     public void setServerGroupId(int serverGroupId) {
-        this.serverGroupId = serverGroupId <= 0 ? 1 : serverGroupId;
+        this.serverGroupId = Math.max(0, serverGroupId);
     }
 
     public int getServerItemId() {
@@ -129,12 +182,22 @@ public class Contact {
         this.dcExternalIp = dcExternalIp == null ? "" : dcExternalIp;
     }
 
+    public OscarClient getClient() {
+        return client;
+    }
+
+    public void setClient(OscarClient client) {
+        this.client = client;
+    }
+
     public String getXStatus() {
         return xStatus;
     }
 
     public void setXStatus(String xStatus) {
-        this.xStatus = xStatus == null || xStatus.trim().isEmpty() ? "None" : xStatus;
+        QipXStatus known = QipXStatus.fromName(xStatus);
+        this.xStatus = known == QipXStatus.NONE && xStatus != null && xStatus.startsWith("Mood ")
+                ? xStatus : known.label();
     }
 
     public String getXStatusText() {

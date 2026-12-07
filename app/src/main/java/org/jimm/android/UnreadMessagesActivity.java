@@ -28,9 +28,12 @@ public class UnreadMessagesActivity extends AppCompatActivity {
         TextView title = findViewById(R.id.screenTitle);
         status = findViewById(R.id.screenStatus);
         list = findViewById(R.id.screenList);
+        TextView empty = findViewById(R.id.screenEmpty);
+        empty.setText(R.string.unread_empty);
+        list.setEmptyView(empty);
         ImageButton backButton = findViewById(R.id.screenBackButton);
 
-        title.setText("Unread messages");
+        title.setText(R.string.ui_unread_messages);
         backButton.setOnClickListener(v -> finish());
         list.setOnItemClickListener((p, v, pos, id) -> {
             if (pos < 0 || pos >= unread.size()) {
@@ -57,10 +60,8 @@ public class UnreadMessagesActivity extends AppCompatActivity {
         for (ChatMessage m : unread) {
             rows.add(m.getContactUin() + ": " + m.getText());
         }
-        if (rows.isEmpty()) {
-            rows.add("No unread messages");
-        }
         list.setAdapter(new ArrayAdapter<>(this, R.layout.menu_list_item, R.id.menuItemText, rows));
-        status.setText("Unread: " + unread.size());
+        status.setVisibility(unread.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        status.setText(getString(R.string.unread_total, unread.size()));
     }
 }

@@ -2,6 +2,7 @@ package org.jimm.android.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +11,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import org.jimm.android.R;
+import org.jimm.android.state.AppState;
+import org.jimm.legacy.protocol.SsiPrivacy;
 
 import java.util.List;
 
@@ -21,16 +24,22 @@ public class StatusTextListAdapter extends BaseAdapter {
     private final List<String> items;
     private final LayoutInflater inflater;
     private final boolean useXStatusIcons;
+    private final String selectedPrivacy;
 
     public StatusTextListAdapter(Context context, List<String> items) {
         this(context, items, false);
     }
 
     public StatusTextListAdapter(Context context, List<String> items, boolean useXStatusIcons) {
+        this(context, items, useXStatusIcons, null);
+    }
+
+    public StatusTextListAdapter(Context context, List<String> items, boolean useXStatusIcons, String selectedPrivacy) {
         this.context = context;
         this.items = items;
         this.inflater = LayoutInflater.from(context);
         this.useXStatusIcons = useXStatusIcons;
+        this.selectedPrivacy = selectedPrivacy;
     }
 
     @Override
@@ -86,19 +95,40 @@ public class StatusTextListAdapter extends BaseAdapter {
         ImageView icon = view.findViewById(R.id.menuItemIcon);
         TextView title = view.findViewById(R.id.menuItemText);
 
+        AppState state = AppState.get(context);
+        String current = selectedPrivacy != null ? selectedPrivacy
+                : useXStatusIcons ? state.getXStatus() : state.getStatus();
+        boolean selected = text.equalsIgnoreCase(current);
+        title.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+        view.setSelected(selected);
+
         Bitmap bitmap;
-        if (useXStatusIcons) {
+        if (selectedPrivacy != null) {
+            SsiPrivacy.Mode mode = SsiPrivacy.Mode.fromLabel(text);
+            bitmap = StatusSpriteProvider.getPrivacyIcon(context, mode);
+            title.setSingleLine(false);
+        } else if (useXStatusIcons) {
             bitmap = XStatusSpriteProvider.getIconForName(context, text);
         } else {
             int iconIndex = OwnStatusMenu.iconIndexForItem(text);
             bitmap = iconIndex >= 0 ? StatusSpriteProvider.getIcon(context, iconIndex) : null;
         }
-        if (bitmap != null) {
+        if (useXStatusIcons) {
+            int size = Math.round(22 * context.getResources().getDisplayMetrics().density);
+            android.view.ViewGroup.LayoutParams params = icon.getLayoutParams();
+            params.width = size;
+            params.height = size;
+            icon.setLayoutParams(params);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (bitmap != null) icon.setImageBitmap(bitmap);
+            else icon.setImageResource(R.drawable.ic_xstatus_none);
+        } else if (bitmap != null) {
             PixelArt.setPixelIcon(icon, bitmap);
         } else {
             icon.setImageResource(android.R.color.transparent);
         }
-        title.setText(text);
+        title.setText(selectedPrivacy != null ? UiStatusLabels.privacy(context, SsiPrivacy.Mode.fromLabel(text))
+                : useXStatusIcons ? UiStatusLabels.extended(context, text) : UiStatusLabels.presence(context, text));
         return view;
     }
 }

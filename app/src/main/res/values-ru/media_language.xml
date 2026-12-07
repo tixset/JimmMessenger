@@ -1,0 +1,29 @@
+<resources>
+    <string name="ui_language">Язык</string>
+    <string name="ui_smiles">Смайлы</string>
+    <string name="sound_message_track">Мелодия сообщения</string>
+    <string name="sound_online_track">Мелодия входа в сеть</string>
+    <string name="sound_offline_track">Мелодия выхода из сети</string>
+    <string name="sound_typing_track">Мелодия набора текста</string>
+    <string name="sound_track_number">Мелодия %1$d</string>
+    <string name="sound_incoming_channel">Входящие сообщения</string>
+    <string-array name="interface_language_entries">
+        <item>Автоматически (язык системы)</item>
+        <item>English</item>
+        <item>Русский</item>
+    </string-array>
+    <string-array name="sort_entries">
+        <item>По последней переписке</item>
+        <item>По имени</item>
+        <item>По статусу</item>
+    </string-array>
+    <string-array name="sort_direction_entries">
+        <item>По убыванию</item>
+        <item>По возрастанию</item>
+    </string-array>
+    <string-array name="color_scheme_entries">
+        <item>Светлая</item>
+        <item>Тёмная</item>
+        <item>По настройкам системы</item>
+    </string-array>
+</resources>

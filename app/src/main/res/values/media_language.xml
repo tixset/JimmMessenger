@@ -1,0 +1,20 @@
+<resources>
+    <string name="ui_language">Language</string>
+    <string name="ui_smiles">Smileys</string>
+    <string name="sound_message_track">Message tone</string>
+    <string name="sound_online_track">Online tone</string>
+    <string name="sound_offline_track">Offline tone</string>
+    <string name="sound_typing_track">Typing tone</string>
+    <string name="sound_track_number">Tone %1$d</string>
+    <string name="sound_incoming_channel">Incoming messages</string>
+    <string-array name="interface_language_entries">
+        <item>Automatic (system language)</item>
+        <item>English</item>
+        <item>Русский</item>
+    </string-array>
+    <string-array name="interface_language_values" translatable="false">
+        <item>auto</item>
+        <item>en</item>
+        <item>ru</item>
+    </string-array>
+</resources>

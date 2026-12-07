@@ -6,6 +6,7 @@ import org.jimm.android.state.AppState;
 
 public final class OwnStatusMenu {
     public static final String MODE_COMBINED = "combined";
+    public static final String HIDE_FROM_EVERYONE = "Invisible for all";
     private static final String SEPARATOR = "__separator__";
 
     public static final String[] ITEMS = {
@@ -23,7 +24,7 @@ public final class OwnStatusMenu {
             SEPARATOR,
             "Online",
             "Invisible",
-            "Invisible for all"
+            HIDE_FROM_EVERYONE
     };
 
     private OwnStatusMenu() {
@@ -39,9 +40,7 @@ public final class OwnStatusMenu {
             return false;
         }
 
-        if ("Invisible for all".equals(selected)) {
-            state.setPrivateStatus("Invisible to all");
-            state.save(context);
+        if (HIDE_FROM_EVERYONE.equals(selected)) {
             return false;
         }
 
@@ -66,7 +65,7 @@ public final class OwnStatusMenu {
         if (isSeparator(item)) {
             return -1;
         }
-        if ("Invisible for all".equals(item)) {
+        if (HIDE_FROM_EVERYONE.equals(item)) {
             return StatusSpriteProvider.indexForStatus("Invisible");
         }
         return StatusSpriteProvider.indexForStatus(item);

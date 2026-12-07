@@ -29,7 +29,7 @@ public class TemplatesActivity extends AppCompatActivity {
         ImageButton backButton = findViewById(R.id.screenBackButton);
         ImageButton addButton = findViewById(R.id.screenAddButton);
 
-        title.setText("Templates");
+        title.setText(R.string.ui_templates);
         backButton.setOnClickListener(v -> finish());
         addButton.setOnClickListener(v -> showAddTemplateDialog());
         refresh();
@@ -39,7 +39,7 @@ public class TemplatesActivity extends AppCompatActivity {
             if (pos < 0 || pos >= templates.size()) {
                 return;
             }
-            status.setText("Template: " + templates.get(pos));
+            status.setText(getString(R.string.template_selected, templates.get(pos)));
         });
 
         list.setOnItemLongClickListener((p, v, pos, id) -> {
@@ -48,15 +48,15 @@ public class TemplatesActivity extends AppCompatActivity {
                 return true;
             }
             new AlertDialog.Builder(this)
-                    .setTitle("Delete template")
-                    .setMessage("Delete selected template?")
-                    .setPositiveButton("Delete", (d, w) -> {
+                    .setTitle(R.string.ui_delete_template)
+                    .setMessage(R.string.ui_delete_selected_template)
+                    .setPositiveButton(R.string.ui_delete, (d, w) -> {
                         AppState state = AppState.get(this);
                         state.removeTemplate(pos);
                         state.save(this);
                         refresh();
                     })
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(R.string.ui_cancel, null)
                     .show();
             return true;
         });
@@ -73,22 +73,22 @@ public class TemplatesActivity extends AppCompatActivity {
     private void refresh() {
         List<String> templates = AppState.get(this).getTemplates();
         if (templates.isEmpty()) {
-            status.setText("No templates");
+            status.setText(R.string.ui_no_templates);
             list.setAdapter(new ArrayAdapter<>(this, R.layout.menu_list_item, R.id.menuItemText,
-                    new String[]{"No templates"}));
+                    new String[]{getString(R.string.ui_no_templates)}));
             return;
         }
-        status.setText("Templates: " + templates.size());
+        status.setText(getString(R.string.template_total, templates.size()));
         list.setAdapter(new ArrayAdapter<>(this, R.layout.menu_list_item, R.id.menuItemText, templates));
     }
 
     private void showAddTemplateDialog() {
         EditText input = new EditText(this);
-        input.setHint("Template text");
+        input.setHint(R.string.ui_template_text);
         new AlertDialog.Builder(this)
-                .setTitle("New template")
+                .setTitle(R.string.ui_new_template)
                 .setView(input)
-                .setPositiveButton("Add", (d, w) -> {
+                .setPositiveButton(R.string.ui_add, (d, w) -> {
                     String value = input.getText().toString().trim();
                     if (value.isEmpty()) {
                         return;
@@ -98,7 +98,7 @@ public class TemplatesActivity extends AppCompatActivity {
                     state.save(this);
                     refresh();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.ui_cancel, null)
                 .show();
     }
 }

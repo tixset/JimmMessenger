@@ -191,7 +191,7 @@ final class DebugAutomationRunner {
     private static AuthConfig loadConfig(Context context) throws IOException {
         android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         String uin = valueOrDefault(prefs.getString("acc_uin", ""), "");
-        String password = valueOrDefault(prefs.getString("acc_password", ""), "");
+        String password = valueOrDefault(CredentialStore.password(prefs), "");
         String server = valueOrDefault(prefs.getString("acc_server", ""), valueOrDefault(prefs.getString("net_server", ""), "oscar.example.com"));
         String portRaw = valueOrDefault(prefs.getString("acc_port", ""), valueOrDefault(prefs.getString("net_port", "5190"), "5190"));
         int port;

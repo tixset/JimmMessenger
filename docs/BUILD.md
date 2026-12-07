@@ -9,8 +9,8 @@
   # openjdk version "17.0.x" или выше expected
   ```
 
-- **Android SDK**: API 24 (Android 7.0) до API 35 (Android 15)
-  - SDK Platform для Android 24+
+- **Android SDK**: платформа API 35 для сборки. Минимальная версия устройства — API 24.
+  - SDK Platform API 35
   - Android SDK Build-Tools
   - Android Emulator (опционально)
 
@@ -50,7 +50,7 @@ choco install temurin17
 2. Установите Android Studio
 3. Откройте SDK Manager (Tools > SDK Manager)
 4. Установите:
-   - Android SDK Platform 24-35
+   - Android SDK Platform 35
    - Android SDK Build-Tools (последнюю версию)
    - Android Emulator (если нужен)
 
@@ -63,8 +63,7 @@ mkdir -p ~/Android/cmdline-tools/latest
 cd ~/Android/cmdline-tools/latest
 
 # Установите SDK
-sdkmanager "platforms;android-24" "platforms;android-35"
-sdkmanager "build-tools;35.0.0"
+sdkmanager "platforms;android-35" "build-tools;34.0.0" "platform-tools"
 ```
 
 ### Переменные окружения
@@ -119,87 +118,25 @@ android/
 
 ## 📋 Конфигурация
 
-### local.properties
-Создайте файл `local.properties` в корне проекта:
+### SDK и Gradle
+
+Запускай команды из корня репозитория. Gradle Wrapper использует Gradle 8.7. Укажи путь к SDK через `ANDROID_HOME` или в локальном файле `local.properties`.
 
 ```properties
-# Путь к Android SDK
-sdk.dir=/path/to/android/sdk
-
-# Опционально: путь к NDK (если используется native код)
-ndk.dir=/path/to/android/ndk
-
-# Опционально: Java home
-java.home=/path/to/java
+sdk.dir=/absolute/path/to/Android/Sdk
 ```
 
-### gradle.properties
-Существующие настройки:
-```properties
-# Версия Gradle
-org.gradle.jvmargs=-Xmx2048m
+## Команды сборки
 
-# Выключить offlineMode если нужно скачивать зависимости
-org.gradle.offline=false
-```
-
-## 🔨 Команды сборки
-
-### Базовые команды
-
-#### Очистка
 ```bash
-cd /root/workspace/jimm/android
-
-# Удалить артефакты сборки
-./gradlew clean
-
-# Удалить cachе Gradle
-./gradlew clean --no-build-cache
+./gradlew :app:assembleDebug
+./gradlew :legacy-core:test
+./gradlew :app:assembleRelease
 ```
 
-#### Сборка Debug APK
-```bash
-# Собрать debug версию
-./gradlew assembleDebug
-
-# Артефакт будет по пути:
-# app/build/outputs/apk/debug/app-debug.apk
-```
-
-#### Сборка Release APK
-```bash
-# Собрать release версию (без подписи)
-./gradlew assembleRelease
-
-# Артефакт:
-# app/build/outputs/apk/release/app-release-unsigned.apk
-
-# Для подписанной версии нужен keystore
-# (см. раздел ниже)
-```
-
-#### Полная сборка с тестами
-```bash
-./gradlew build
-
-# Выполняет: clean, build, assembly, tests
-# Результаты: app/build/outputs/apk/
-```
-
-#### Сборка только библиотеки
-```bash
-./gradlew :legacy-core:assembleDebug
-./gradlew :legacy-core:build
-```
-
-#### Проверка зависимостей
-```bash
-./gradlew dependencies
-
-# Только app модуля:
-./gradlew app:dependencies
-```
+- Debug APK со стандартной отладочной подписью — `app/build/outputs/apk/debug/app-debug.apk`.
+- Release APK без подписи — `app/build/outputs/apk/release/app-release-unsigned.apk`.
+- Первый запуск Gradle загружает AndroidX, Room и остальные зависимости. Флаг `--offline` работает с заполненным локальным кэшем.
 
 ### Installation на устройство
 
@@ -225,23 +162,17 @@ adb devices
 
 #### Установка Debug версии
 ```bash
-# Установить и запустить приложение одной командой
-./gradlew installDebugRun
-
-# Или раздельно:
-./gradlew installDebug              # Установить
+./gradlew :app:installDebug
 adb shell am start -n org.jimm.android/.MainActivity  # Запустить
 ```
 
 #### Переустановка (если уже установлено)
 ```bash
-# Автоматически переустановит при конфликте
-./gradlew installDebug
-
-# Или явно удалить и переустановить:
-adb uninstall org.jimm.android
-./gradlew installDebug
+# Обновление установленного debug APK с той же подписью
+./gradlew :app:installDebug
 ```
+
+При конфликте подписей используй ключ установленной сборки. Удаление приложения стирает локальные настройки и переписку.
 
 #### Просмотр логов
 ```bash
@@ -296,63 +227,32 @@ adb devices  # должен быть виден
 adb shell am start -n org.jimm.android/.MainActivity
 ```
 
-### Подписание Release APK
+## Подпись Release APK
 
-#### Создание keystore
+Для обновления установленного релиза используй его существующий ключ и увеличь `versionCode` в `app/build.gradle`. Храни ключ и пароли вне репозитория. Пароль можно вводить по запросу `apksigner`.
+
 ```bash
-# Создать новый keystore
-keytool -genkey -v -keystore jimm.keystore \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias jimm_key
+./gradlew :app:assembleRelease
 
-# Введите информацию:
-# - Key password: [пароль для приватного ключа]
-# - Keystore password: [пароль для хранилища]
-# - First and last name: [ваше имя]
-# - Organization: [организация]
-# - City/Locality: [город]
-# - State/Province: [регион]
-# - Country: [страна двух-символьный код]
+build_tools="$ANDROID_HOME/build-tools/34.0.0"
+release_dir="app/build/outputs/apk/release"
+
+"$build_tools/zipalign" -f -v 4 \
+  "$release_dir/app-release-unsigned.apk" "$release_dir/app-release-aligned.apk"
+
+"$build_tools/apksigner" sign --ks /path/to/release.jks --ks-key-alias jimm \
+  --out "$release_dir/app-release.apk" "$release_dir/app-release-aligned.apk"
+
+"$build_tools/apksigner" verify --verbose --print-certs "$release_dir/app-release.apk"
 ```
 
-#### Конфигурация в build.gradle
-```gradle
-android {
-    ...
-    signingConfigs {
-        release {
-            storeFile file("../jimm.keystore")
-            storePassword "keystore_password"
-            keyAlias "jimm_key"
-            keyPassword "key_password"
-        }
-    }
-    
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-}
-```
+Для первого релиза создай ключ через Android Studio или `keytool` и сохрани резервную копию ключа в защищённом месте. Подпись debug APK предназначена для локальной разработки.
 
-#### Сборка подписанного APK
-```bash
-./gradlew assembleRelease
+## Обновление схемы Room и выпуск версии
 
-# Результат:
-# app/build/outputs/apk/release/app-release.apk
-```
-
-#### Проверка подписи
-```bash
-jarsigner -verify -verbose app/build/outputs/apk/release/app-release.apk
-
-# Или используйте apksigner:
-apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
-```
+1. При изменении таблиц увеличь версию `HistoryDatabase` и зарегистрируй миграцию в `Room.databaseBuilder`. Сохраняй идентификаторы сообщений, область аккаунта и отметку первичного импорта.
+2. Проверь обновление с предыдущей подписанной версии на копии данных. Обычная установка обновления с тем же ключом сохраняет базу приложения.
+3. Обнови `versionCode` и `versionName`, собери release, выровняй и подпиши APK, проверь подпись и сохрани итоговый артефакт вместе с версией исходников.
 
 ## 🔨 Продвинутые техники
 
@@ -501,11 +401,8 @@ export ANDROID_HOME=/path/to/sdk
 
 ### Конфликт зависимостей
 ```bash
-# Обновите Gradle:
-./gradlew wrapper --gradle-version 8.5
-
-# Или:
-./gradlew build --refresh-dependencies
+# Повторно разрешить зависимости:
+./gradlew :app:assembleDebug --refresh-dependencies
 ```
 
 ### APK не устанавливается на устройство

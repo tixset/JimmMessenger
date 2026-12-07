@@ -23,7 +23,7 @@
             android:layout_weight="1"
             android:paddingStart="12dp"
             android:paddingEnd="8dp"
-            android:text="Menu"
+            android:text="@string/ui_menu"
             android:textColor="?attr/colorOnPrimary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -38,7 +38,7 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_contacts"
             android:scaleType="center"
-            android:contentDescription="Contact list" />
+            android:contentDescription="@string/ui_contact_list" />
     </LinearLayout>
 
     <ListView
@@ -60,7 +60,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
-        android:text="Ready"
+        android:text="@string/ui_ready"
         android:textColor="?attr/colorOnPrimary"
         android:textSize="13sp" />
 

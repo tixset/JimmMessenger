@@ -1,0 +1,27 @@
+<resources>
+    <string name="traffic_tariff">Тариф на трафик</string>
+    <string name="traffic_price">Цена за единицу</string>
+    <string name="traffic_unit">Единица трафика</string>
+    <string name="traffic_currency">Валюта</string>
+    <string name="traffic_kb">КБ</string>
+    <string name="traffic_mb">МБ</string>
+    <string name="traffic_gb">ГБ</string>
+    <string name="traffic_usage">Отправлено: %1$d байт\nПолучено: %2$d байт\nВсего: %3$s %4$s</string>
+    <string name="traffic_no_tariff">Укажите тариф, чтобы рассчитать стоимость.</string>
+    <string name="traffic_rate">Тариф: %1$s</string>
+    <string name="traffic_estimate">Примерная стоимость: %1$s</string>
+    <string name="traffic_invalid_price">Введите неотрицательную цену с точностью до 8 знаков после запятой.</string>
+    <string name="traffic_clear_tariff">Удалить тариф</string>
+    <string name="settings_presence_sounds">Статусы контактов</string>
+    <string name="settings_message_sounds">Сообщения</string>
+    <string name="settings_typing_sounds">Набор текста</string>
+    <string name="settings_filter_category">Защита от спама и флуда</string>
+    <string name="settings_look_category">Оформление и переписка</string>
+    <string name="settings_proxy_category">Прокси</string>
+    <string name="settings_file_route">Маршрут файловых передач</string>
+    <string name="sound_online_enabled">Звук входа в сеть</string>
+    <string name="sound_offline_enabled">Звук выхода из сети</string>
+    <string name="sound_online_help">Проигрывать сигнал, когда контакт входит в сеть.</string>
+    <string name="sound_offline_help">Проигрывать сигнал, когда контакт выходит из сети.</string>
+    <string name="summary_chat_texture">Выбрать повторяющийся узор для фона диалогов.</string>
+</resources>

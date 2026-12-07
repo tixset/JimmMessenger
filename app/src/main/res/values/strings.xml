@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Jimm Android</string>
+    <string name="auth_request">Request authorization</string>
+    <string name="auth_allow_add">Allow adding you</string>
+    <string name="auth_reason">Reason (optional)</string>
+    <string name="auth_send">Send</string>
+    <string name="auth_request_sent">Authorization request sent</string>
+    <string name="auth_future_sent">Permission sent</string>
+    <string name="auth_send_failed">Failed to send authorization message</string>
+    <string name="auth_send_error">Failed to send authorization message: %1$s</string>
+    <string name="auth_incoming_request">Incoming authorization request</string>
+    <string name="auth_review">Review authorization request</string>
+    <string name="auth_requested_by">User %1$s is asking for permission to add you.</string>
+    <string name="auth_accept">Accept</string>
+    <string name="auth_decline">Decline</string>
+    <string name="auth_request_accepted">You accepted the authorization request</string>
+    <string name="auth_request_declined">You declined the authorization request</string>
+    <string name="auth_future_received">You have permission to add this user</string>
+    <string name="auth_granted">Authorization granted</string>
+    <string name="auth_denied">Authorization declined</string>
+    <string name="contact_online_count">Contacts online: %1$d / %2$d</string>
 </resources>

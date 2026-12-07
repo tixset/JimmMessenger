@@ -22,7 +22,7 @@
             android:tint="?attr/colorOnPrimary"
             app:srcCompat="@drawable/ic_arrow_back"
             android:scaleType="center"
-            android:contentDescription="Back" />
+            android:contentDescription="@string/ui_back" />
 
         <TextView
             android:id="@+id/profileTitle"
@@ -31,7 +31,7 @@
             android:layout_weight="1"
             android:paddingStart="2dp"
             android:paddingEnd="12dp"
-            android:text="Edit my profile"
+            android:text="@string/ui_edit_my_profile"
             android:textColor="?attr/colorOnPrimary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -39,7 +39,15 @@
             android:ellipsize="end" />
     </LinearLayout>
 
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/profileTabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:tabMode="scrollable" />
+
     <ScrollView
+        android:id="@+id/profileScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -58,9 +66,18 @@
                 android:layout_marginBottom="8dp"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="13sp"
-                android:text="UIN: -" />
+                android:text="@string/ui_uin_2" />
         </LinearLayout>
     </ScrollView>
+
+    <Button
+        android:id="@+id/profileSaveButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:text="@string/ui_save"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/profileStatus"
@@ -71,7 +88,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="12dp"
         android:paddingBottom="6dp"
-        android:text="Loading..."
+        android:text="@string/ui_loading"
         android:textColor="?attr/colorOnPrimary"
         android:textSize="13sp" />
 

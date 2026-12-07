@@ -1,14 +1,17 @@
 package org.jimm.android;
 
 import android.app.Application;
+import android.app.LocaleManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.LocaleList;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
 
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.os.LocaleListCompat;
 import androidx.preference.PreferenceManager;
 
 import org.jimm.android.logging.AppLogger;
@@ -20,10 +23,18 @@ public class JimmApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        applyLanguage(this, PreferenceManager.getDefaultSharedPreferences(this)
+                .getString("ui_language", "auto"));
         AppLogger.init(this);
         AppLogger.log("APP", "Application started");
+        try {
+            CredentialStore.migrate(PreferenceManager.getDefaultSharedPreferences(this));
+        } catch (IllegalArgumentException ex) {
+            AppLogger.log("APP", ex.getMessage());
+        }
         LegacyTrace.setListener((tag, message) -> AppLogger.log("LEGACY-" + tag, message));
 
+        AutoStatus autoStatus = new AutoStatus(this);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override
             public void onActivityCreated(android.app.Activity activity, Bundle savedInstanceState) {
@@ -33,6 +44,7 @@ public class JimmApp extends Application {
 
             @Override
             public void onActivityStarted(android.app.Activity activity) {
+                autoStatus.started();
                 AppLogger.log("LIFECYCLE", activity.getClass().getSimpleName() + " started");
             }
 
@@ -48,6 +60,7 @@ public class JimmApp extends Application {
 
             @Override
             public void onActivityStopped(android.app.Activity activity) {
+                autoStatus.stopped();
             }
 
             @Override
@@ -69,6 +82,23 @@ public class JimmApp extends Application {
         });
 
         applyNightMode(this);
+    }
+
+    public static void applyLanguage(android.content.Context context, String preference) {
+        String tag = "en".equals(preference) || "ru".equals(preference) ? preference : "";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LocaleManager localeManager = context.getSystemService(LocaleManager.class);
+            LocaleList selection = LocaleList.forLanguageTags(tag);
+            if (localeManager != null && !selection.equals(localeManager.getApplicationLocales())) {
+                localeManager.setApplicationLocales(selection);
+            }
+        } else {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag));
+        }
+    }
+
+    public static android.content.Context localizedContext(android.content.Context context) {
+        return androidx.core.content.ContextCompat.getContextForLanguage(context);
     }
 
     private static void applySystemBars(android.app.Activity activity) {

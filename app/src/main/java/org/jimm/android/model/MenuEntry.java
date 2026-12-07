@@ -15,6 +15,10 @@ public class MenuEntry {
         this.drawableResId = drawableResId;
     }
 
+    public static MenuEntry separator() { return new MenuEntry(null, 0); }
+
+    public boolean isSeparator() { return title == null; }
+
     public String getTitle() {
         return title;
     }

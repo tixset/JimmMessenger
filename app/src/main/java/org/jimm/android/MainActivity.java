@@ -1,23 +1,19 @@
 package org.jimm.android;
 
+import org.jimm.android.ui.UiStatusLabels;
+
 import android.Manifest;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.Process;
 import android.text.InputType;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ListView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,14 +27,15 @@ import org.jimm.android.model.MenuEntry;
 import org.jimm.android.net.IcqGateway;
 import org.jimm.android.net.PendingFileOffer;
 import org.jimm.android.state.AppState;
+import org.jimm.android.state.ConnectionState;
 import org.jimm.android.ui.MenuEntryAdapter;
 import org.jimm.android.ui.MiconSpriteProvider;
 import org.jimm.android.ui.OwnStatusMenu;
 import org.jimm.android.ui.XStatusSpriteProvider;
+import org.jimm.legacy.protocol.SsiPrivacy;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends AppCompatActivity implements IcqGateway.FileOfferDelegate {
     private static final int REQ_POST_NOTIFICATIONS = 1001;
@@ -57,6 +54,11 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     private static final int MENU_ADD_FIND_USER = 12;
     private static final int MENU_MY_DETAILS = 13;
     private static final int MENU_CHANGE_PASSWORD = 14;
+    private static final int MENU_ADD_GROUP = 15;
+    private static final int MENU_CONNECTION_STATUS = 17;
+    private static final int MENU_FILE_TRANSFERS = 18;
+    private static final int MENU_SEARCH_MESSAGES = 19;
+    private static final int MENU_AUTH_REQUESTS = 16;
 
     private ListView mainMenuList;
     private TextView statusText;
@@ -75,7 +77,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
 
         contactsButton.setOnClickListener(v -> {
             startActivity(new Intent(this, ContactListActivity.class));
-            statusText.setText("Open contact list");
+            statusText.setText(R.string.ui_open_contact_list);
         });
 
         rebuildMenu();
@@ -88,19 +90,30 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         maybeRequestNotificationPermission();
     }
 
+    private final Runnable connectionChanged = () -> {
+        rebuildMenu();
+        updateStatusLine();
+    };
+
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener authorizationChanges =
+            (prefs, key) -> rebuildMenu();
+
     @Override
     protected void onResume() {
         super.onResume();
-        state.save(this);
+        ConnectionState.observe(connectionChanged);
         rebuildMenu();
         updateStatusLine();
+        IcqGateway.authorizationRequests(this).registerOnSharedPreferenceChangeListener(authorizationChanges);
         IcqGateway.registerFileOfferDelegate(this);
         maybeRequestNotificationPermission();
     }
 
     @Override
     protected void onPause() {
+        ConnectionState.remove(connectionChanged);
         super.onPause();
+        IcqGateway.authorizationRequests(this).unregisterOnSharedPreferenceChangeListener(authorizationChanges);
         IcqGateway.unregisterFileOfferDelegate(this);
     }
 
@@ -109,88 +122,103 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         runOnUiThread(() -> showFileOfferDialog(offer));
     }
 
-    @SuppressWarnings("deprecation")
     private void showFileOfferDialog(PendingFileOffer offer) {
-        String sizeStr = offer.getTotalSize() > 0 ? " (" + offer.getTotalSize() + " bytes)" : "";
-        new AlertDialog.Builder(this)
-                .setTitle("File offer from " + offer.getFromUin())
-                .setMessage(offer.getFileName() + sizeStr)
-                .setPositiveButton("Accept", (d, w) -> {
-                    offer.accept();
-                    showTransferProgress(offer);
-                })
-                .setNegativeButton("Reject", (d, w) -> offer.reject())
-                .setCancelable(false)
-                .show();
-    }
-
-    @SuppressWarnings("deprecation")
-    private void showTransferProgress(PendingFileOffer offer) {
-        ProgressDialog pd = new ProgressDialog(this);
-        pd.setTitle("Receiving file");
-        pd.setMessage(offer.getFileName());
-        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        pd.setMax(Math.max(offer.getTotalSize(), 1));
-        pd.setCancelable(true);
-        pd.setOnCancelListener(d -> offer.cancel());
-        offer.setProgressListener((received, total) -> runOnUiThread(() -> {
-            if (pd.isShowing()) {
-                pd.setProgress(received);
-                if (received >= total) {
-                    pd.dismiss();
-                }
-            }
-        }));
-        pd.show();
+        ReceiveFileActivity.showOffer(this, offer);
     }
 
     private void rebuildMenu() {
         List<MenuEntry> entries = new ArrayList<>();
         menuActions.clear();
+        boolean connected = ConnectionState.phase() == ConnectionState.Phase.CONNECTED;
 
-        if (state.isConnected()) {
-            entries.add(new MenuEntry("Disconnect", 1, R.drawable.ic_menu_disconnect));
+        if (connected) {
+            entries.add(new MenuEntry(getString(R.string.ui_disconnect), 1, R.drawable.ic_menu_disconnect));
             menuActions.add(MENU_DISCONNECT);
         } else {
-            entries.add(new MenuEntry("Connect", 0, R.drawable.ic_menu_connect));
+            entries.add(new MenuEntry(getString(R.string.ui_connect), 0, R.drawable.ic_menu_connect));
             menuActions.add(MENU_CONNECT);
         }
 
-        entries.add(new MenuEntry("Contact list", 2, R.drawable.ic_menu_people));
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.ui_contact_list), 2, R.drawable.ic_menu_people));
         menuActions.add(MENU_CONTACT_LIST);
-        entries.add(new MenuEntry("Unread messages", 12, R.drawable.ic_menu_messages));
-        menuActions.add(MENU_UNREAD);
-        if (state.isConnected()) {
-            entries.add(new MenuEntry("Add/find user", 5, R.drawable.ic_menu_search_user));
-            menuActions.add(MENU_ADD_FIND_USER);
-        }
-        entries.add(new MenuEntry("Change status", MiconSpriteProvider.ICON_CURRENT_STATUS));
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.ui_change_status), MiconSpriteProvider.ICON_CURRENT_STATUS));
         menuActions.add(MENU_STATUS);
-        entries.add(new MenuEntry("Extended status", MiconSpriteProvider.ICON_CURRENT_XSTATUS));
+        entries.add(new MenuEntry(getString(R.string.ui_extended_status), MiconSpriteProvider.ICON_CURRENT_XSTATUS));
         menuActions.add(MENU_XSTATUS);
-        entries.add(new MenuEntry("Private status", 27));
+        entries.add(new MenuEntry(getString(R.string.ui_private_status), MiconSpriteProvider.ICON_CURRENT_PRIVACY));
         menuActions.add(MENU_PRIVATE);
-        if (state.isConnected()) {
-            entries.add(new MenuEntry("Show/edit my details", 9, R.drawable.ic_menu_user_profile));
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.ui_unread_messages), 12, R.drawable.ic_menu_messages));
+        menuActions.add(MENU_UNREAD);
+        int pending = IcqGateway.pendingAuthorizations(this).size();
+        entries.add(new MenuEntry(pending == 0 ? getString(R.string.auth_requests_title) : getString(R.string.auth_requests_title) + " (" + pending + ")",
+                14, R.drawable.ic_menu_password));
+        menuActions.add(MENU_AUTH_REQUESTS);
+        entries.add(new MenuEntry(getString(R.string.transfer_title), 14, R.drawable.ic_menu_traffic));
+        menuActions.add(MENU_FILE_TRANSFERS);
+        if (connected) {
+            addMenuSeparator(entries);
+            entries.add(new MenuEntry(getString(R.string.ui_show_edit_my_details), 9, R.drawable.ic_menu_user_profile));
             menuActions.add(MENU_MY_DETAILS);
-            entries.add(new MenuEntry("Change password", 14, R.drawable.ic_menu_password));
+            entries.add(new MenuEntry(getString(R.string.ui_change_password), 14, R.drawable.ic_menu_password));
             menuActions.add(MENU_CHANGE_PASSWORD);
         }
-        entries.add(new MenuEntry("Settings", 4, R.drawable.ic_menu_settings));
+        if (connected) {
+            addMenuSeparator(entries);
+            entries.add(new MenuEntry(getString(R.string.ui_add_find_user), 5, R.drawable.ic_menu_search_user));
+            menuActions.add(MENU_ADD_FIND_USER);
+            entries.add(new MenuEntry(getString(R.string.ui_add_group), 5, R.drawable.ic_contact_groups_enabled));
+            menuActions.add(MENU_ADD_GROUP);
+        }
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.ui_search_messages), 5, R.drawable.ic_menu_search_user));
+        menuActions.add(MENU_SEARCH_MESSAGES);
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.filter_quick_title), 4, R.drawable.ic_private));
+        menuActions.add(-2);
+        entries.add(new MenuEntry(getString(R.string.ui_settings), 4, R.drawable.ic_menu_settings));
         menuActions.add(MENU_OPTIONS);
-        entries.add(new MenuEntry("Traffic", 7, R.drawable.ic_menu_traffic));
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.connection_title), 0, R.drawable.ic_menu_connect));
+        menuActions.add(MENU_CONNECTION_STATUS);
+        entries.add(new MenuEntry(getString(R.string.ui_traffic), 7, R.drawable.ic_menu_traffic));
         menuActions.add(MENU_TRAFFIC);
         if (AppLogger.isDebugEnabled(this)) {
-            entries.add(new MenuEntry("Logs", 26, R.drawable.ic_menu_logs));
+            entries.add(new MenuEntry(getString(R.string.ui_logs), 26, R.drawable.ic_menu_logs));
             menuActions.add(MENU_LOGS);
         }
-        entries.add(new MenuEntry("About", 8, R.drawable.ic_menu_about));
+        addMenuSeparator(entries);
+        entries.add(new MenuEntry(getString(R.string.ui_about), 8, R.drawable.ic_menu_about));
         menuActions.add(MENU_ABOUT);
-        entries.add(new MenuEntry("Exit", 10, R.drawable.ic_menu_exit));
+        entries.add(new MenuEntry(getString(R.string.ui_exit), 10, R.drawable.ic_menu_exit));
         menuActions.add(MENU_EXIT);
 
         MenuEntryAdapter adapter = new MenuEntryAdapter(this, entries);
         mainMenuList.setAdapter(adapter);
+    }
+
+    private void addMenuSeparator(List<MenuEntry> entries) {
+        entries.add(MenuEntry.separator());
+        menuActions.add(-1);
+    }
+
+    private void showFilters() {
+        var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        String[] keys = {org.jimm.android.net.IncomingTextFilter.CONTACTS_ONLY,
+                org.jimm.android.net.IncomingTextFilter.LIMIT_FLOOD,
+                org.jimm.android.net.IncomingTextFilter.CHALLENGE};
+        CharSequence[] labels = {getString(R.string.filter_spam), getString(R.string.filter_flood),
+                getString(R.string.filter_challenge)};
+        boolean[] enabled = new boolean[keys.length];
+        for (int i = 0; i < keys.length; i++) enabled[i] = prefs.getBoolean(keys[i], false);
+        var counts = IcqGateway.get(this).filterCounts();
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.filter_count, counts.spam(), counts.flood()))
+                .setMultiChoiceItems(labels, enabled, (dialog, index, checked) ->
+                        prefs.edit().putBoolean(keys[index], checked).apply())
+                .setPositiveButton(android.R.string.ok, null).show();
     }
 
     private void handleMenuClick(int position) {
@@ -198,73 +226,89 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             return;
         }
         int action = menuActions.get(position);
+        if (action == -1) return;
+        if (action == -2) {
+            showFilters();
+            return;
+        }
         AppLogger.log("MENU", "Main menu click: position=" + position + ", action=" + describeMenuAction(action));
         switch (action) {
             case MENU_CONNECT:
-                doConnect();
+                var retry = IcqConnectionService.retryState();
+                if (ConnectionState.phase() == ConnectionState.Phase.AUTHORIZING
+                        || ConnectionState.phase() == ConnectionState.Phase.OPENING_SESSION || retry.attempting() || retry.waitingForNetwork() || retry.deadline() > 0) {
+                    startActivity(new Intent(this, ConnectionStatusActivity.class));
+                } else {
+                    doConnect();
+                }
                 break;
             case MENU_STATUS:
-                openStatusScreen("Change status", OwnStatusMenu.ITEMS, OwnStatusMenu.MODE_COMBINED);
+                openStatusScreen(getString(R.string.ui_change_status), OwnStatusMenu.ITEMS, OwnStatusMenu.MODE_COMBINED);
                 break;
             case MENU_XSTATUS:
-                openStatusScreen("Extended status", XStatusSpriteProvider.getItems(), StatusSelectActivity.MODE_XSTATUS);
+                openStatusScreen(getString(R.string.ui_extended_status), XStatusSpriteProvider.getItems(), StatusSelectActivity.MODE_XSTATUS);
                 break;
             case MENU_PRIVATE:
-                openStatusScreen("Private status", new String[] {
-                        "Visible to all", "Visible to contact list", "Invisible to all"
-                }, StatusSelectActivity.MODE_PRIVATE);
+                SsiPrivacy.Mode[] modes = SsiPrivacy.Mode.values();
+                String[] labels = new String[modes.length];
+                for (int i = 0; i < modes.length; i++) {
+                    labels[i] = modes[i].label();
+                }
+                openStatusScreen(getString(R.string.ui_private_status), labels, StatusSelectActivity.MODE_PRIVATE);
                 break;
             case MENU_DISCONNECT:
-                state.setConnected(false);
-                state.setServer("");
-                state.setCurrentUin("");
-                state.save(this);
-                statusText.setText("Disconnected");
-                rebuildMenu();
-                new Thread(() -> {
-                    try {
-                        IcqConnectionService.stop(this);
-                        IcqGateway.get(this).stopMainSession();
-                    } catch (Throwable ex) {
-                        AppLogger.logError("AUTH", "Disconnect failed", ex);
-                    }
-                }, "disconnect-main").start();
+                IcqConnectionService.stop(this);
                 break;
             case MENU_ADD_FIND_USER:
                 startActivity(new Intent(this, SearchActivity.class));
-                statusText.setText("Open user search");
+                statusText.setText(R.string.ui_open_user_search);
+                break;
+            case MENU_ADD_GROUP:
+                showAddContactGroup();
                 break;
             case MENU_MY_DETAILS:
                 startActivity(new Intent(this, OwnProfileActivity.class));
-                statusText.setText("Open my profile");
+                statusText.setText(R.string.ui_open_my_profile);
                 break;
             case MENU_CHANGE_PASSWORD:
                 startActivity(new Intent(this, ChangePasswordActivity.class));
-                statusText.setText("Open password change");
+                statusText.setText(R.string.ui_open_password_change);
                 break;
             case MENU_CONTACT_LIST:
                 startActivity(new Intent(this, ContactListActivity.class));
-                statusText.setText("Open contact list");
+                statusText.setText(R.string.ui_open_contact_list);
+                break;
+            case MENU_CONNECTION_STATUS:
+                startActivity(new Intent(this, ConnectionStatusActivity.class));
+                break;
+            case MENU_SEARCH_MESSAGES:
+                startActivity(new Intent(this, MessageSearchActivity.class));
+                break;
+            case MENU_FILE_TRANSFERS:
+                startActivity(new Intent(this, FileTransfersActivity.class));
+                break;
+            case MENU_AUTH_REQUESTS:
+                startActivity(new Intent(this, AuthorizationRequestsActivity.class));
                 break;
             case MENU_UNREAD:
                 startActivity(new Intent(this, UnreadMessagesActivity.class));
-                statusText.setText("Open unread messages");
+                statusText.setText(R.string.ui_open_unread_messages);
                 break;
             case MENU_OPTIONS:
                 startActivity(new Intent(this, OptionsActivity.class));
-                statusText.setText("Open options");
+                statusText.setText(R.string.ui_open_options);
                 break;
             case MENU_TRAFFIC:
                 startActivity(new Intent(this, TrafficActivity.class));
-                statusText.setText("Open traffic");
+                statusText.setText(R.string.ui_open_traffic);
                 break;
             case MENU_LOGS:
                 startActivity(new Intent(this, LogsActivity.class));
-                statusText.setText("Open logs");
+                statusText.setText(R.string.ui_open_logs);
                 break;
             case MENU_ABOUT:
                 startActivity(new Intent(this, AboutActivity.class));
-                statusText.setText("Open about");
+                statusText.setText(R.string.ui_open_about);
                 break;
             case MENU_EXIT:
                 performFullExit();
@@ -272,6 +316,31 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             default:
                 break;
         }
+    }
+
+    private void showAddContactGroup() {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint(R.string.ui_group_name);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.ui_add_group)
+                .setView(input)
+                .setPositiveButton(R.string.ui_add, (dialog, which) -> {
+                    String name = input.getText().toString();
+                    new Thread(() -> {
+                        try {
+                            IcqGateway.get(this).createContactGroup(name);
+                            runOnUiThread(() -> android.widget.Toast.makeText(this, R.string.ui_group_added,
+                                    android.widget.Toast.LENGTH_SHORT).show());
+                        } catch (java.io.IOException ex) {
+                            AppLogger.logError("ROSTER", "Could not add group", ex);
+                            runOnUiThread(() -> android.widget.Toast.makeText(this, UiErrors.describe(this, ex),
+                                    android.widget.Toast.LENGTH_LONG).show());
+                        }
+                    }, "add-contact-group").start();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private String describeMenuAction(int action) {
@@ -288,6 +357,14 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 return "disconnect";
             case MENU_CONTACT_LIST:
                 return "open-contact-list";
+            case MENU_CONNECTION_STATUS:
+                return "connection-status";
+            case MENU_SEARCH_MESSAGES:
+                return "search-messages";
+            case MENU_FILE_TRANSFERS:
+                return "file-transfers";
+            case MENU_AUTH_REQUESTS:
+                return "authorization-requests";
             case MENU_UNREAD:
                 return "open-unread";
             case MENU_OPTIONS:
@@ -302,6 +379,8 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 return "exit";
             case MENU_ADD_FIND_USER:
                 return "add-find-user";
+            case MENU_ADD_GROUP:
+                return "add-group";
             case MENU_MY_DETAILS:
                 return "my-details";
             case MENU_CHANGE_PASSWORD:
@@ -334,19 +413,14 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         intent.putExtra(StatusSelectActivity.EXTRA_ITEMS, items);
         intent.putExtra(StatusSelectActivity.EXTRA_MODE, mode);
         startActivity(intent);
-        statusText.setText("Open " + title.toLowerCase());
+        statusText.setText(getString(R.string.open_screen, title));
     }
 
     private void updateStatusLine() {
-        boolean actualConnected = IcqGateway.get(this).isConnected();
-        if (state.isConnected() != actualConnected) {
-            state.setConnected(actualConnected);
-            state.save(this);
-        }
-        String conn = actualConnected ? "Connected" : "Offline";
+        String conn = ConnectionState.phase().text(this);
         String user = state.getCurrentUin().isEmpty() ? "-" : state.getCurrentUin();
-        statusText.setText(conn + " | UIN: " + user + " | " + state.getStatus());
-        AppLogger.log("STATE", "Status line updated: " + conn + ", uin=" + user + ", status=" + state.getStatus());
+        statusText.setText(conn + " | UIN: " + user + " | " + UiStatusLabels.presence(this, state.getStatus()));
+        AppLogger.log("STATE", "Status line updated: " + ConnectionState.phase().name() + ", uin=" + user + ", status=" + state.getStatus());
     }
 
     private void maybeAutoConnectOnStartup() {
@@ -361,51 +435,20 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         }
 
         String uin = prefs.getString("acc_uin", "").trim();
-        String password = prefs.getString("acc_password", "");
-        String server = prefs.getString("acc_server", "").trim();
-        if (server.isEmpty()) {
-            server = prefs.getString("net_server", "").trim();
+        String password;
+        try {
+            password = CredentialStore.password(prefs);
+        } catch (IllegalArgumentException ex) {
+            statusText.setText(UiErrors.describe(this, ex));
+            startActivity(new Intent(this, AuthorizationActivity.class));
+            return;
         }
-        if (uin.isEmpty() || password.isEmpty() || server.isEmpty()) {
-            AppLogger.log("AUTH", "Auto connect skipped: missing uin/password/server");
+        if (uin.isEmpty() || password.isEmpty()) {
+            AppLogger.log("AUTH", "Auto connect skipped: missing credentials");
             return;
         }
 
-        // Always reset volatile connection flag on process start before attempting auto connect.
-        state.setConnected(false);
-        state.save(this);
-
-        String portStr = prefs.getString("acc_port", "").trim();
-        if (portStr.isEmpty()) {
-            portStr = prefs.getString("net_port", "5190").trim();
-        }
-        int port;
-        try {
-            port = Integer.parseInt(portStr);
-        } catch (NumberFormatException ex) {
-            AppLogger.logWarn("AUTH", "Invalid auto-connect port '" + portStr + "', fallback to 5190", ex);
-            port = 5190;
-        }
-
-        int timeoutSec;
-        try {
-            timeoutSec = Integer.parseInt(prefs.getString("net_ping_timeout", "30"));
-        } catch (NumberFormatException ex) {
-            AppLogger.logWarn("AUTH", "Invalid auto-connect timeout, fallback to 30 seconds", ex);
-            timeoutSec = 30;
-        }
-        boolean secureLogin = prefs.getBoolean("net_secure_login", false);
-
-        AppLogger.log("AUTH", "Auto connect on startup: uin=" + uin + ", server=" + server + ", port=" + port);
-        Intent intent = new Intent(this, LoadingActivity.class);
-        intent.putExtra(LoadingActivity.EXTRA_UIN, uin);
-        intent.putExtra(LoadingActivity.EXTRA_PASSWORD, password);
-        intent.putExtra(LoadingActivity.EXTRA_SERVER, server);
-        intent.putExtra(LoadingActivity.EXTRA_PORT, port);
-        intent.putExtra(LoadingActivity.EXTRA_TIMEOUT_MS, timeoutSec * 1000);
-        intent.putExtra(LoadingActivity.EXTRA_SECURE_LOGIN, secureLogin);
-        intent.putExtra(LoadingActivity.EXTRA_MIN_SHOW_MS, 1000);
-        startActivity(intent);
+        connectWithSavedSettings(prefs, uin);
     }
 
     private void maybeRequestNotificationPermission() {
@@ -425,215 +468,40 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 REQ_POST_NOTIFICATIONS);
     }
 
-    private void showOwnDetailsDialog() {
-        IcqGateway gateway = IcqGateway.get(this);
-        if (!gateway.isConnected()) {
-            Toast.makeText(this, "Connect first", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        statusText.setText("Loading profile from server...");
-        ProgressDialog pd = new ProgressDialog(this);
-        pd.setMessage("Loading profile...");
-        pd.setIndeterminate(true);
-        pd.setCancelable(false);
-        pd.show();
-
-        Handler timeoutHandler = new Handler(Looper.getMainLooper());
-        AtomicBoolean done = new AtomicBoolean(false);
-        Runnable timeout = () -> {
-            if (done.compareAndSet(false, true)) {
-                if (pd.isShowing()) {
-                    pd.dismiss();
-                }
-                statusText.setText("Profile load timed out");
-                Toast.makeText(this, "Profile load timed out", Toast.LENGTH_SHORT).show();
-            }
-        };
-        timeoutHandler.postDelayed(timeout, 12000);
-
-        new Thread(() -> {
-            try {
-                gateway.requestOwnProfile((result, error) -> runOnUiThread(() -> {
-                    if (!done.compareAndSet(false, true)) {
-                        return;
-                    }
-                    timeoutHandler.removeCallbacks(timeout);
-                    if (pd.isShowing()) {
-                        pd.dismiss();
-                    }
-                    if (error != null) {
-                        statusText.setText("Profile load failed: " + error);
-                        Toast.makeText(this, "Profile load failed", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    if (result == null) {
-                        statusText.setText("Profile is empty");
-                        return;
-                    }
-                    showEditOwnProfileDialog(result);
-                }));
-            } catch (Exception ex) {
-                AppLogger.logError("INFO", "Own profile load failed", ex);
-                runOnUiThread(() -> {
-                    if (!done.compareAndSet(false, true)) {
-                        return;
-                    }
-                    timeoutHandler.removeCallbacks(timeout);
-                    if (pd.isShowing()) {
-                        pd.dismiss();
-                    }
-                    statusText.setText("Profile load failed: " + ex.getMessage());
-                });
-            }
-        }, "own-profile-load").start();
-    }
-
-    private void showEditOwnProfileDialog(IcqGateway.UserInfo info) {
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (12 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
-        scroll.addView(root);
-
-        EditText nick = createField(root, "Nick", info.getNick(), InputType.TYPE_CLASS_TEXT);
-        EditText firstName = createField(root, "First name", info.getFirstName(), InputType.TYPE_CLASS_TEXT);
-        EditText lastName = createField(root, "Last name", info.getLastName(), InputType.TYPE_CLASS_TEXT);
-        EditText email = createField(root, "Email", info.getEmail(), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText city = createField(root, "City", info.getCity(), InputType.TYPE_CLASS_TEXT);
-        EditText birthday = createField(root, "Birthday dd.MM.yyyy", info.getBirthday(), InputType.TYPE_CLASS_TEXT);
-        EditText cell = createField(root, "Cell phone", info.getCellPhone(), InputType.TYPE_CLASS_PHONE);
-        EditText home = createField(root, "Home phone", info.getHomePhone(), InputType.TYPE_CLASS_PHONE);
-        EditText work = createField(root, "Work phone", info.getWorkPhone(), InputType.TYPE_CLASS_PHONE);
-
-        Spinner gender = new Spinner(this);
-        String[] genders = new String[] {"Unknown", "Female", "Male"};
-        gender.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, genders));
-        if ("Female".equalsIgnoreCase(info.getGender())) {
-            gender.setSelection(1);
-        } else if ("Male".equalsIgnoreCase(info.getGender())) {
-            gender.setSelection(2);
-        } else {
-            gender.setSelection(0);
-        }
-        root.addView(gender);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Edit my profile")
-                .setMessage("UIN: " + info.getUin())
-                .setView(scroll)
-                .setPositiveButton("Save", (d, w) -> {
-                    IcqGateway.UserInfo updated = new IcqGateway.UserInfo(info.getUin());
-                    updated.setNick(nick.getText().toString().trim());
-                    updated.setFirstName(firstName.getText().toString().trim());
-                    updated.setLastName(lastName.getText().toString().trim());
-                    updated.setEmail(email.getText().toString().trim());
-                    updated.setCity(city.getText().toString().trim());
-                    updated.setBirthday(birthday.getText().toString().trim());
-                    updated.setCellPhone(cell.getText().toString().trim());
-                    updated.setHomePhone(home.getText().toString().trim());
-                    updated.setWorkPhone(work.getText().toString().trim());
-                    updated.setGender(String.valueOf(gender.getSelectedItem()));
-
-                    statusText.setText("Saving profile to server...");
-                    new Thread(() -> {
-                        try {
-                            IcqGateway.get(this).saveOwnProfile(updated, error -> runOnUiThread(() -> {
-                                if (error == null) {
-                                    statusText.setText("Profile saved");
-                                    Toast.makeText(this, "Profile saved", Toast.LENGTH_SHORT).show();
-                                } else {
-                                    statusText.setText("Profile save failed: " + error);
-                                    Toast.makeText(this, "Profile save failed", Toast.LENGTH_SHORT).show();
-                                }
-                            }));
-                        } catch (Exception ex) {
-                            AppLogger.logError("INFO", "Own profile save failed", ex);
-                            runOnUiThread(() -> statusText.setText("Profile save failed: " + ex.getMessage()));
-                        }
-                    }, "own-profile-save").start();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private EditText createField(LinearLayout root, String hint, String value, int inputType) {
-        EditText field = new EditText(this);
-        field.setHint(hint);
-        field.setText(value == null ? "" : value);
-        field.setInputType(inputType);
-        root.addView(field);
-        return field;
-    }
-
-    private void showChangePasswordDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        EditText passInput = new EditText(this);
-        passInput.setHint("New password");
-        passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this)
-                .setTitle("Change password")
-                .setView(passInput)
-                .setPositiveButton("Save", (d, w) -> {
-                    String p = passInput.getText().toString();
-                    prefs.edit().putString("acc_password", p).apply();
-                    Toast.makeText(this, "Password updated", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
     private void doConnect() {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
         String uin = prefs.getString("acc_uin", "").trim();
-        String password = prefs.getString("acc_password", "");
-        String server = prefs.getString("acc_server", "").trim();
-        if (server.isEmpty()) {
-            server = prefs.getString("net_server", "").trim();
-        }
-
-        // If credentials are missing, show authorization screen
-        if (uin.isEmpty() || password.isEmpty() || server.isEmpty()) {
-            AppLogger.log("AUTH", "Credentials incomplete, showing authorization screen");
+        String password;
+        try {
+            password = CredentialStore.password(prefs);
+        } catch (IllegalArgumentException ex) {
+            statusText.setText(UiErrors.describe(this, ex));
             startActivity(new Intent(this, AuthorizationActivity.class));
-            statusText.setText("Open authorization");
             return;
         }
-
-        // Credentials available, connect directly
-        String portStr = prefs.getString("acc_port", "").trim();
-        if (portStr.isEmpty()) {
-            portStr = prefs.getString("net_port", "5190").trim();
+        if (uin.isEmpty() || password.isEmpty()) {
+            AppLogger.log("AUTH", "Credentials incomplete, showing authorization screen");
+            startActivity(new Intent(this, AuthorizationActivity.class));
+            statusText.setText(R.string.ui_open_authorization);
+            return;
         }
-        int port;
+        connectWithSavedSettings(prefs, uin);
+    }
+
+    private void connectWithSavedSettings(SharedPreferences prefs, String uin) {
+        ConnectionSettings settings;
         try {
-            port = Integer.parseInt(portStr);
-        } catch (NumberFormatException ex) {
-            AppLogger.logWarn("AUTH", "Invalid port '" + portStr + "', fallback to 5190", ex);
-            port = 5190;
+            settings = ConnectionSettings.read(prefs);
+        } catch (IllegalArgumentException ex) {
+            statusText.setText(UiErrors.describe(this, ex));
+            AppLogger.log("AUTH", ex.getMessage());
+            return;
         }
-
-        int timeoutSec;
-        try {
-            timeoutSec = Integer.parseInt(prefs.getString("net_ping_timeout", "30"));
-        } catch (NumberFormatException ex) {
-            AppLogger.logWarn("AUTH", "Invalid timeout, fallback to 30 seconds", ex);
-            timeoutSec = 30;
-        }
-        boolean secureLogin = prefs.getBoolean("net_secure_login", false);
-
-        AppLogger.log("AUTH", "Direct connect: uin=" + uin + ", server=" + server + ", port=" + port);
-        Intent intent = new Intent(this, LoadingActivity.class);
-        intent.putExtra(LoadingActivity.EXTRA_UIN, uin);
-        intent.putExtra(LoadingActivity.EXTRA_PASSWORD, password);
-        intent.putExtra(LoadingActivity.EXTRA_SERVER, server);
-        intent.putExtra(LoadingActivity.EXTRA_PORT, port);
-        intent.putExtra(LoadingActivity.EXTRA_TIMEOUT_MS, timeoutSec * 1000);
-        intent.putExtra(LoadingActivity.EXTRA_SECURE_LOGIN, secureLogin);
+        AppLogger.log("AUTH", "Connect: uin=" + uin + ", server=" + settings.server()
+                + ", port=" + settings.port());
+        Intent intent = LoadingActivity.createIntent(this, uin, settings);
         intent.putExtra(LoadingActivity.EXTRA_MIN_SHOW_MS, 1000);
         startActivity(intent);
-        statusText.setText("Connecting...");
+        statusText.setText(R.string.ui_connecting);
     }
 }
-

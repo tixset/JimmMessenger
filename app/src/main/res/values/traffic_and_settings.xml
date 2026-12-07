@@ -1,0 +1,27 @@
+<resources>
+    <string name="traffic_tariff">Data tariff</string>
+    <string name="traffic_price">Price per unit</string>
+    <string name="traffic_unit">Data unit</string>
+    <string name="traffic_currency">Currency</string>
+    <string name="traffic_kb">KB</string>
+    <string name="traffic_mb">MB</string>
+    <string name="traffic_gb">GB</string>
+    <string name="traffic_usage">Sent: %1$d bytes\nReceived: %2$d bytes\nTotal: %3$s %4$s</string>
+    <string name="traffic_no_tariff">Set a data tariff to estimate the cost.</string>
+    <string name="traffic_rate">Tariff: %1$s</string>
+    <string name="traffic_estimate">Estimated cost: %1$s</string>
+    <string name="traffic_invalid_price">Enter a non-negative price with up to 8 decimal places.</string>
+    <string name="traffic_clear_tariff">Clear tariff</string>
+    <string name="settings_presence_sounds">Contact presence</string>
+    <string name="settings_message_sounds">Messages</string>
+    <string name="settings_typing_sounds">Typing</string>
+    <string name="settings_filter_category">Spam and flood protection</string>
+    <string name="settings_look_category">Appearance and chat</string>
+    <string name="settings_proxy_category">Proxy</string>
+    <string name="settings_file_route">File transfer route</string>
+    <string name="sound_online_enabled">Online sound</string>
+    <string name="sound_offline_enabled">Offline sound</string>
+    <string name="sound_online_help">Play a sound when a contact signs in.</string>
+    <string name="sound_offline_help">Play a sound when a contact signs out.</string>
+    <string name="summary_chat_texture">Choose a repeating pattern for the chat background.</string>
+</resources>

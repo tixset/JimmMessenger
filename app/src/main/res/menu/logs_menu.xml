@@ -3,23 +3,23 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
         android:id="@+id/action_clear_logs"
-        android:title="Clear logs"
+        android:title="@string/logs_clear"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_copy_logs"
-        android:title="Copy all logs"
+        android:title="@string/logs_copy_all"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_copy_selection"
-        android:title="Copy selected text"
+        android:title="@string/logs_copy_selection"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_save_logs"
-        android:title="Save logs to file"
+        android:title="@string/logs_save_file"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_auto_scroll"
-        android:title="Auto-scroll"
+        android:title="@string/logs_auto_scroll"
         android:checkable="true"
         android:checked="true"
         app:showAsAction="never" />
