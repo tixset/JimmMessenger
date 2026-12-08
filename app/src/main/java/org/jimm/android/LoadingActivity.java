@@ -114,7 +114,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                 || !ConnectionState.invalidate(connectionAttempt)) return;
         IcqGateway.get(this).cancelOpeningSession(connectionAttempt);
         if (action != null) action.cancel();
-        showError(getString(R.string.connect_network_lost));
+        showIssue(ConnectionIssue.classify(this, null), getString(R.string.connect_network_lost));
     }
 
     @Override protected void onDestroy() {
@@ -153,9 +153,10 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
             if (password.isEmpty()) throw new IllegalArgumentException("Enter the account password");
             proxy = ConnectionSettings.proxy(prefs);
         } catch (IllegalArgumentException ex) {
-            showError(UiErrors.describe(this, ex));
+            showIssue(ConnectionIssue.classify(this, ex), UiErrors.describe(this, ex));
             return;
         }
+        ConnectionIssue.report(null);
         connectionAttempt = ConnectionState.begin(server + ":" + port, secureLogin);
         LegacyIcqSession session = new LegacyIcqSession(new FlapSocketTransport(proxy));
         action = new AuthorizationAction(session, server, port, uin, password, timeoutMs, secureLogin);
@@ -171,7 +172,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
     @Override
     public void actionCompleted(Action action, int code, Object result) {
         runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) {
+            if (isFinishing() || isDestroyed() || !ConnectionState.isCurrent(connectionAttempt)) {
                 return;
             }
             if (code == Action.ON_PROGRESS) {
@@ -199,6 +200,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                     try {
                         IcqGateway.get(LoadingActivity.this).startMainSession(cookie, uin, timeoutMs, proxy, connectionAttempt);
                         sessionOpened = true;
+                        ConnectionIssue.report(null);
                         IcqConnectionService.startIfEnabled(LoadingActivity.this);
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) {
@@ -224,7 +226,9 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                                 return;
                             }
                             AppLogger.logError("LOAD", "Main session start failed", ex);
-                            showError(getString(R.string.connect_bos_failed, UiErrors.describe(this, ex)));
+                            if (!ConnectionState.isCurrent(connectionAttempt)) return;
+                            showIssue(ConnectionIssue.classify(this, ex),
+                                    getString(R.string.connect_bos_failed, UiErrors.describe(this, ex)));
                         });
                     }
                 }, "MainSessionStarter").start();
@@ -241,7 +245,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                 } else {
                     AppLogger.log("LOAD", "Authorization failed without an exception");
                 }
-                showError(UiErrors.describe(this, ex));
+                showIssue(ConnectionIssue.classify(this, ex), UiErrors.describe(this, ex));
                 return;
             }
             finished = true;
@@ -250,6 +254,17 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
             setStatus(getString(R.string.connect_cancelled));
             actionButton.setText(R.string.screen_close);
         });
+    }
+
+    private void showIssue(ConnectionIssue issue, String fallback) {
+        ConnectionIssue.report(issue);
+        var settings = (android.widget.Button) findViewById(R.id.loadingIssueSettings);
+        if (issue != null) {
+            settings.setText(issue.settingsLabel());
+            settings.setVisibility(android.view.View.VISIBLE);
+            settings.setOnClickListener(v -> issue.openSettings(this));
+        }
+        showError(issue == null ? fallback : issue.text(this));
     }
 
     private void showError(String message) {

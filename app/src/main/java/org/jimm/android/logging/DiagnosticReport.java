@@ -11,6 +11,8 @@ public final class DiagnosticReport {
     private static final Pattern FLAP = Pattern.compile(
             "(?:sendPacket len=[0-9]{1,9}, ch=[0-9]{1,3}|read FLAP marker=[0-9]{1,3}, ch=[0-9]{1,3}, len=[0-9]{1,9})");
     private static final Pattern RESULT = Pattern.compile(".*: code=(0x[0-9A-Fa-f]{4})(?: |$).*");
+    private static final Pattern TYPING = Pattern.compile(
+            "(Sent|Received) (started|stopped|paused|closed) (?:to|from) peer=[0-9]{1,10}");
     private static final Pattern HEADER = Pattern.compile("^[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3} \\[[^\\]]+\\] ");
 
     private DiagnosticReport() {}
@@ -48,6 +50,11 @@ public final class DiagnosticReport {
                     yield "Authorization failed";
                 }
                 yield null;
+            }
+            case "TYPING" -> {
+                var match = TYPING.matcher(message);
+                if (match.matches()) yield "Typing " + match.group(1).toLowerCase(Locale.ROOT) + " " + match.group(2);
+                yield "Outgoing indicator disabled".equals(message) ? "Outgoing typing indicator disabled" : null;
             }
             case "NET" -> "Main session lost".equals(message) ? "Main session lost" : null;
             default -> null;

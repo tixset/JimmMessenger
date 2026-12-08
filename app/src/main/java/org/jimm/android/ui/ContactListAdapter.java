@@ -1,7 +1,6 @@
 package org.jimm.android.ui;
 
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,8 +31,7 @@ public class ContactListAdapter extends BaseAdapter {
         refreshUnread();
     }
 
-    private record ContactSnapshot(String uin, String name, String status, String xStatus, boolean authorized,
-                                   boolean birthday, boolean unread) {}
+    private record ContactSnapshot(String uin, String name, ContactStatusIcons.Status status) {}
     private record Bound(Object snapshot, ImageView icon, TextView title, ImageView xStatus, ImageView birthday) {}
     private List<Object> snapshots = java.util.Collections.emptyList();
 
@@ -41,9 +39,9 @@ public class ContactListAdapter extends BaseAdapter {
         List<Object> next = new java.util.ArrayList<>(newRows.size());
         for (Object row : newRows) {
             if (row instanceof Contact contact) {
-                next.add(new ContactSnapshot(contact.getUin(), contact.getName(), contact.getStatus(),
-                        contact.getXStatus(), contact.isAuthorized(), contact.hasBirthdayBalloon(),
-                        unreadUins.contains(contact.getUin())));
+                next.add(new ContactSnapshot(contact.getUin(), contact.getName(), ContactStatusIcons.Status.from(
+                        contact, unreadUins.contains(contact.getUin()),
+                        org.jimm.android.net.IcqGateway.get(context).typingPresenceActive(contact.getUin()))));
             } else next.add(row);
         }
         int first = list.getFirstVisiblePosition();
@@ -81,12 +79,11 @@ public class ContactListAdapter extends BaseAdapter {
 
     public void blink(android.widget.ListView list, boolean value) {
         blinkOn = value;
-        if (unreadUins.isEmpty()) return;
         for (int i = 0; i < list.getChildCount(); i++) {
             int index = list.getFirstVisiblePosition() + i;
-            if (index >= snapshots.size() || !(snapshots.get(index) instanceof ContactSnapshot c) || !c.unread()) continue;
+            if (index >= snapshots.size() || !(snapshots.get(index) instanceof ContactSnapshot c) || !c.status().blinking()) continue;
             if (list.getChildAt(i).getTag() instanceof Bound bound && c.equals(bound.snapshot())) {
-                bindStatus(bound.icon(), c);
+                ContactStatusIcons.bindPresence(bound.icon(), c.status(), blinkOn);
             }
         }
     }
@@ -164,25 +161,7 @@ public class ContactListAdapter extends BaseAdapter {
             return;
         }
         ContactSnapshot contact = (ContactSnapshot) row;
-        bindStatus(icon, contact);
-        Bitmap xStatusIcon = XStatusSpriteProvider.getIconForName(context, contact.xStatus());
-        if (xStatusIcon != null) {
-            PixelArt.setPixelIcon(xStatus, xStatusIcon, xStatus.getLayoutParams().width);
-            xStatus.setContentDescription(context.getString(R.string.contact_xstatus_description, UiStatusLabels.extended(context, contact.xStatus())));
-            xStatus.setVisibility(View.VISIBLE);
-        }
-        birthday.setVisibility(contact.birthday() ? View.VISIBLE : View.GONE);
+        ContactStatusIcons.bind(view, contact.status(), blinkOn);
         title.setText(Contact.labelWithUin(contact.uin(), contact.name()));
-    }
-
-    private void bindStatus(ImageView icon, ContactSnapshot contact) {
-        Bitmap bitmap = null;
-        if (contact.unread() && blinkOn) bitmap = StatusSpriteProvider.getUnreadMessageIcon(context);
-        else if (!contact.authorized()) bitmap = StatusSpriteProvider.getNoAuthIcon(context);
-        if (bitmap == null) {
-            bitmap = StatusSpriteProvider.getIcon(context, StatusSpriteProvider.indexForStatus(contact.status()));
-        }
-        if (bitmap != null) PixelArt.setPixelIcon(icon, bitmap);
-        else icon.setImageResource(android.R.color.transparent);
     }
 }

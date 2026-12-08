@@ -38,6 +38,7 @@ final class AccountStore {
         synchronized (gateway) {
             String previous = prefs.getString("acc_uin", "").trim();
             if (!previous.equals(uin)) {
+                IcqGateway.clearMessageNotifications(context, previous);
                 IcqConnectionService.stop(context);
                 gateway.stopMainSession();
                 AppState state = AppState.get(context);
@@ -72,8 +73,12 @@ final class AccountStore {
             IcqConnectionService.stop(context);
             gateway.stopMainSession();
             AppState state = AppState.get(context);
+            clearConversationArchive(context, state.historyScope());
             String next = removeAccountPreferences(prefs, expectedUin);
             ChatNotifications.clearAccount(context, expectedUin);
+            IcqGateway.clearMessageNotifications(context, expectedUin);
+            org.jimm.android.net.FileTransfers.clearAccount(context, expectedUin);
+            clearTextureOverrides(context, expectedUin);
             state.selectAccount(context, next);
             SharedPreferences drafts = context.getSharedPreferences("chat_drafts", Context.MODE_PRIVATE);
             SharedPreferences.Editor cleanup = drafts.edit();
@@ -110,6 +115,9 @@ final class AccountStore {
             }
             gateway.clearLocalAccountData(account);
             ChatNotifications.clearAccount(context, account);
+            IcqGateway.clearMessageNotifications(context, account);
+            org.jimm.android.net.FileTransfers.clearAccount(context, account);
+            boolean texturesCleared = clearTextureOverrides(context, account);
             SharedPreferences drafts = context.getSharedPreferences("chat_drafts", Context.MODE_PRIVATE);
             SharedPreferences.Editor cleanup = drafts.edit();
             for (String key : drafts.getAll().keySet()) {
@@ -121,12 +129,33 @@ final class AccountStore {
                 int group = key.lastIndexOf('/');
                 if (group > 0 && key.substring(0, group).endsWith("|" + account)) groups.remove(key);
             }
+            boolean archiveCleared = clearConversationArchive(context, AppState.get(context).historyScope());
             boolean draftsCleared = cleanup.commit();
             boolean groupsCleared = groups.commit();
-            if (!draftsCleared || !groupsCleared) {
+            if (!draftsCleared || !groupsCleared || !archiveCleared || !texturesCleared) {
                 throw new IllegalStateException("Some local account preferences could not be cleared");
             }
         }
+    }
+
+    private static boolean clearTextureOverrides(Context context, String account) {
+        var overrides = context.getSharedPreferences(
+                org.jimm.android.ui.ChatBackground.OVERRIDES_PREFERENCES, Context.MODE_PRIVATE);
+        var edit = overrides.edit();
+        for (String key : overrides.getAll().keySet()) {
+            if (key.startsWith(account + "/")) edit.remove(key);
+        }
+        return edit.commit();
+    }
+
+    private static boolean clearConversationArchive(Context context, String scope) {
+        SharedPreferences archive = context.getSharedPreferences("conversation_archive", Context.MODE_PRIVATE);
+        var edit = archive.edit();
+        String prefix = scope + "/";
+        for (String key : archive.getAll().keySet()) {
+            if (key.startsWith(prefix)) edit.remove(key);
+        }
+        return edit.commit();
     }
 
     static long localDataRevision(Context context, String account) {

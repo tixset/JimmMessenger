@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import org.jimm.android.ui.MenuEntryAdapter;
+import org.jimm.android.model.MenuEntry;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import android.os.Bundle;
@@ -253,18 +255,17 @@ public class SearchActivity extends AppCompatActivity {
     }
 
     private void showResultContextMenu(SearchResult selected) {
-        List<String> actions = new ArrayList<>();
+        List<MenuEntry> actions = new ArrayList<>();
         if (selected.canAdd) {
-            actions.add(getString(R.string.ui_add));
+            actions.add(new MenuEntry(getString(R.string.ui_add), 0, R.drawable.ic_plus));
         }
-        actions.add(getString(R.string.ui_user_details));
+        actions.add(new MenuEntry(getString(R.string.ui_user_details), 0, R.drawable.ic_menu_user_profile));
         new MaterialAlertDialogBuilder(this)
                 .setTitle(selected.title)
-                .setItems(actions.toArray(new String[0]), (dialog, which) -> {
-                    String action = actions.get(which);
-                    if (getString(R.string.ui_add).equals(action)) {
+                .setAdapter(new MenuEntryAdapter(this, actions, true), (dialog, which) -> {
+                    if (selected.canAdd && which == 0) {
                         showAddContactDialog(selected.uin, selected.displayName, selected.status, selected.requiresAuthorization);
-                    } else if (getString(R.string.ui_user_details).equals(action)) {
+                    } else {
                         lookupUserDetails(selected);
                     }
                 })
@@ -279,7 +280,7 @@ public class SearchActivity extends AppCompatActivity {
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_add_contact)
-                .setView(nameInput)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(nameInput))
                 .setPositiveButton(R.string.ui_add, (d, w) -> {
                     String name = nameInput.getText().toString().trim();
                     if (name.isEmpty()) {

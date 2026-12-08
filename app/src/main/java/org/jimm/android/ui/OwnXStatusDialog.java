@@ -37,7 +37,7 @@ public final class OwnXStatusDialog {
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(context)
                 .setTitle(UiStatusLabels.extended(context, name))
-                .setView(text)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(text))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.ui_save, null)
                 .create();

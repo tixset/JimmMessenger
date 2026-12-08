@@ -19,13 +19,18 @@ import java.util.Random;
 
 public final class ChatBackground {
     public static final String PREFERENCE_KEY = "ui_chat_texture";
+    public static final String OVERRIDES_PREFERENCES = "chat_texture_overrides";
 
     private ChatBackground() { }
 
-    public static void apply(View view) {
+    public static void apply(View view, String chatKey) {
         var context = view.getContext();
         String texture = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(PREFERENCE_KEY, "none");
+        if (chatKey != null) {
+            texture = context.getSharedPreferences(OVERRIDES_PREFERENCES, android.content.Context.MODE_PRIVATE)
+                    .getString(chatKey, texture);
+        }
         if ("none".equals(texture)) {
             view.setBackgroundResource(R.drawable.bg_chat_screen);
             return;

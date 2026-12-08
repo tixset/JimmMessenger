@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import org.jimm.android.ui.MenuEntryAdapter;
+import org.jimm.android.model.MenuEntry;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import android.content.Intent;
@@ -100,21 +102,29 @@ public class FileTransfersActivity extends AppCompatActivity {
     }
 
     private void showActions(FileTransfers.Row row) {
-        List<String> labels = new ArrayList<>();
+        List<MenuEntry> entries = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        labels.add(getString(R.string.transfer_open_chat));
+        entries.add(new MenuEntry(getString(R.string.transfer_open_chat), 0, R.drawable.ic_menu_messages));
         actions.add(() -> startActivity(new Intent(this, ChatActivity.class)
                 .putExtra(ChatActivity.EXTRA_CONTACT_UIN, row.peer())));
         if (row.phase() == FileTransfers.Phase.OFFER) {
-            labels.add(getString(R.string.transfer_accept));
+            entries.add(new MenuEntry(getString(R.string.transfer_accept), 0, R.drawable.ic_contact_allow));
             actions.add(() -> startActivity(ReceiveFileActivity.intent(this, row.id())));
-            labels.add(getString(R.string.transfer_reject));
+            entries.add(new MenuEntry(getString(R.string.transfer_reject), 0, R.drawable.ic_chat_cancel));
             actions.add(() -> IcqGateway.rejectFileOffer(row.id()));
         } else if (row.phase() != FileTransfers.Phase.FINISHED && row.phase() != FileTransfers.Phase.CANCELLING) {
-            labels.add(getString(R.string.transfer_cancel));
+            entries.add(new MenuEntry(getString(R.string.transfer_cancel), 0, R.drawable.ic_chat_cancel));
             actions.add(() -> FileTransfers.cancel(row.id()));
         }
-        new MaterialAlertDialogBuilder(this).setTitle(row.name()).setItems(labels.toArray(new String[0]),
+        if (FileTransfers.canRetry(this, row)) {
+            entries.add(new MenuEntry(getString(R.string.transfer_retry), 0, R.drawable.ic_send_file));
+            actions.add(() -> FileTransfers.retry(this, row, error -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show();
+                }
+            }));
+        }
+        new MaterialAlertDialogBuilder(this).setTitle(row.name()).setAdapter(new MenuEntryAdapter(this, entries, true),
                 (dialog, index) -> {
                     if (account().equals(row.account())) actions.get(index).run();
                 }).setNegativeButton(android.R.string.cancel, null).show();

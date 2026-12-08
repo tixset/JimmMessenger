@@ -19,6 +19,8 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.JimmAndroid">
+        <activity android:name=".ConversationsActivity" android:exported="false" />
+        <activity android:name=".MessageBookmarksActivity" android:exported="false" />
         <activity android:name=".AddGroupActivity" android:exported="false" />
         <activity android:name=".PreferenceSectionActivity" android:exported="false" />
         <activity android:name=".AuthorizationRequestsActivity" android:exported="false" />
@@ -48,9 +50,6 @@
             android:name=".StatusSelectActivity"
             android:exported="false" />        <activity
             android:name=".ContactListActivity"
-            android:exported="false" />
-        <activity
-            android:name=".UnreadMessagesActivity"
             android:exported="false" />
         <activity
             android:name=".OptionsActivity"
@@ -119,6 +118,7 @@
                 <action android:name="org.jimm.android.FILE_OFFER_REJECT" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".net.MessageNotificationReceiver" android:exported="false" />
     </application>
 
 </manifest>

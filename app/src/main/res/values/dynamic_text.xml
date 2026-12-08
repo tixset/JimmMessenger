@@ -1,5 +1,4 @@
 <resources>
-    <string name="unread_total">Unread: %1$d</string>
     <string name="template_selected">Template: %1$s</string>
     <string name="template_total">Templates: %1$d</string>
     <string name="search_found_total">Found: %1$d</string>
@@ -7,7 +6,6 @@
     <string name="search_add_error">Failed to add contact: %1$s</string>
     <string name="profile_empty">Profile is empty</string>
     <string name="profile_load_error">Profile load failed: %1$s</string>
-    <string name="profile_ready">Ready to save</string>
     <string name="profile_partial">Partial profile. Only edited fields will be sent.</string>
     <string name="profile_save_error">Profile save failed: %1$s</string>
     <string name="profile_uin">UIN: %1$s</string>

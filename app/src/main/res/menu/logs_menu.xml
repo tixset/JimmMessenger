@@ -3,22 +3,27 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
         android:id="@+id/action_clear_logs"
+        android:icon="@drawable/ic_contact_delete"
         android:title="@string/logs_clear"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_copy_logs"
+        android:icon="@drawable/ic_contact_copy"
         android:title="@string/logs_copy_all"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_copy_selection"
+        android:icon="@drawable/ic_contact_copy"
         android:title="@string/logs_copy_selection"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_save_logs"
+        android:icon="@drawable/ic_chat_save"
         android:title="@string/logs_save_file"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_auto_scroll"
+        android:icon="@drawable/ic_chat_clock"
         android:title="@string/logs_auto_scroll"
         android:checkable="true"
         android:checked="true"

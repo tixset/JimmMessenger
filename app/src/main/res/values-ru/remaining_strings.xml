@@ -36,7 +36,12 @@
     <string name="group_deleted">Группа удалена</string>
     <string name="group_delete_failed">Не удалось удалить группу</string>
     <string name="profile_email_format">Private или Public, затем вертикальная черта и адрес почты</string>
-    <string name="profile_category_format">Код категории, вертикальная черта и описание</string>
+    <string name="profile_add_interest">Добавить интерес</string>
+    <string name="profile_interest_description">Интерес</string>
+    <string name="profile_add_past">Добавить сведения о прошлом</string>
+    <string name="profile_past_description">Сведения о прошлом</string>
+    <string name="profile_remove_entry">Удалить запись</string>
+    <string name="profile_optional_category_code">Код категории (необязательно)</string>
     <string name="profile_country_unknown">Неизвестная страна (%1$s)</string>
     <string name="profile_valid_email">Введите корректный адрес электронной почты</string>
     <string name="birthday_enabled">Шарик дня рождения включён</string>
@@ -135,7 +140,6 @@
     <string name="transfer_not_confirmed">Получатель не подтвердил получение всего файла</string>
     <string name="transfer_needs_ipv4">Для прямой передачи нужен локальный IPv4-адрес</string>
     <string name="profile_device_android">Устройство Android</string>
-    <string name="unread_empty">Нет непрочитанных сообщений</string>
     <string name="roster_error_code">Сервер отклонил изменение списка контактов (код %1$s)</string>
     <string name="profile_about_user_tab">О пользователе</string>
     <string name="profile_about_me_tab">О себе</string>

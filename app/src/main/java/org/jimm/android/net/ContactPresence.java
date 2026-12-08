@@ -22,7 +22,6 @@ import static org.jimm.android.net.OscarBytes.getWordLE;
 import static org.jimm.android.net.OscarBytes.copyBytes;
 import static org.jimm.android.net.OscarBytes.hex;
 import static org.jimm.android.net.OscarBytes.hexWord;
-import static org.jimm.android.net.OscarBytes.toHex;
 
 final class ContactPresence {
     private final Context appContext;
@@ -47,10 +46,6 @@ final class ContactPresence {
         }
         String uin = new String(buf, 1, uinLen, StandardCharsets.ISO_8859_1);
         AppLogger.log("NET", "handleUserOnline: uin='" + uin + "' bufLen=" + buf.length);
-        boolean traceStatus = "100002".equals(uin) || "100005".equals(uin);
-        if (traceStatus) {
-            AppLogger.log("STATUS", "TRACE packet for " + uin + ": " + toHex(buf));
-        }
         AppState st = AppState.get(appContext);
         Contact contact = st.findContact(uin);
         boolean hadOfflineStatus = contact != null && "Offline".equalsIgnoreCase(contact.getStatus());
@@ -87,13 +82,6 @@ final class ContactPresence {
             marker += 4;
             if (marker + len > buf.length) {
                 break;
-            }
-            if (traceStatus) {
-                int previewLen = Math.min(len, 12);
-                AppLogger.log("STATUS", "TRACE TLV for " + uin + ": type=" + hexWord(type)
-                        + ", len=" + len
-                        + ", data=" + toHex(copyBytes(buf, marker, previewLen))
-                        + (len > previewLen ? "..." : ""));
             }
             if (type == 0x0003 && len == 4) {
                 signonSeconds = Integer.toUnsignedLong(getDword(buf, marker));
@@ -139,13 +127,13 @@ final class ContactPresence {
                 statusTextAdvertised = true;
             }
             if (type == 0x001D && len > 0) {
-                AppLogger.log("NET", "handleUserOnline: xstatus TLV for " + uin + " len=" + len + " raw=" + toHex(copyBytes(buf, marker, len)));
+                AppLogger.log("NET", "handleUserOnline: xstatus TLV for " + uin + " len=" + len);
                 XStatusData parsed = parseXStatusTlv(buf, marker, len);
                 if (parsed != null) {
                     xStatus = parsed.name;
                     xStatusText = parsed.message;
                     AppLogger.log("STATUS", "QIP xStatus TLV: uin=" + uin + ", xStatus=" + xStatus
-                            + (xStatusText.isEmpty() ? "" : ", text=" + xStatusText));
+                            + ", has text=" + !xStatusText.isEmpty());
                 }
             }
             if (type == 0x000C && len >= 21) {

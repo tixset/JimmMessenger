@@ -6,7 +6,7 @@ import org.jimm.android.R;
 
 public class ChatMessage {
     public enum Delivery {
-        NONE, QUEUED, WAITING, ACCEPTED, DELIVERED, FAILED, UNKNOWN;
+        NONE, QUEUED, WAITING, ACCEPTED, DELIVERED, FAILED, UNKNOWN, CANCELLED;
 
         public String text(Context context) {
             int id = switch (this) {
@@ -17,6 +17,7 @@ public class ChatMessage {
                 case DELIVERED -> R.string.label_delivered;
                 case FAILED -> R.string.label_send_failed;
                 case UNKNOWN -> R.string.label_delivery_unconfirmed;
+                case CANCELLED -> R.string.chat_send_cancelled;
             };
             return id == 0 ? "" : context.getString(id);
         }

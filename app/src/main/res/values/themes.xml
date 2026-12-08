@@ -7,6 +7,10 @@
         <item name="colorOnPrimaryContainer">#142E6C</item>
         <item name="colorSecondary">#4C5F80</item>
         <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#DBE5FF</item>
+        <item name="colorOnSecondaryContainer">#142E6C</item>
+        <item name="colorSurfaceContainerHigh">#EBEFF8</item>
+        <item name="colorSurfaceContainerLow">#FCFCFF</item>
         <item name="colorSurface">#FCFCFF</item>
         <item name="colorOnSurface">#191E2C</item>
         <item name="colorSurfaceVariant">#EBEFF8</item>
@@ -24,6 +28,11 @@
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="bottomNavigationStyle">@style/Jimm.BottomNavigation</item>
+        <item name="android:editTextStyle">@style/Jimm.EditText</item>
+        <item name="editTextStyle">@style/Jimm.EditText</item>
+        <item name="android:spinnerStyle">@style/Jimm.Spinner</item>
+        <item name="spinnerStyle">@style/Jimm.Spinner</item>
         <item name="switchStyle">@style/Jimm.Switch</item>
     </style>
 

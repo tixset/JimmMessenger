@@ -1,5 +1,4 @@
 <resources>
-    <string name="unread_total">Непрочитанных: %1$d</string>
     <string name="template_selected">Шаблон: %1$s</string>
     <string name="template_total">Шаблонов: %1$d</string>
     <string name="search_found_total">Найдено: %1$d</string>
@@ -7,7 +6,6 @@
     <string name="search_add_error">Не удалось добавить контакт: %1$s</string>
     <string name="profile_empty">Профиль пуст</string>
     <string name="profile_load_error">Не удалось загрузить профиль: %1$s</string>
-    <string name="profile_ready">Можно сохранить</string>
     <string name="profile_partial">Профиль загружен частично. Будут отправлены только изменённые поля.</string>
     <string name="profile_save_error">Не удалось сохранить профиль: %1$s</string>
     <string name="profile_uin">UIN: %1$s</string>

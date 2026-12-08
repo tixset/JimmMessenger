@@ -21,6 +21,7 @@ public final class PreferenceSectionActivity extends AppCompatActivity {
     enum Section {
         AUTHORIZATION(R.string.ui_authorization),
         FILTERS(R.string.settings_filter_category),
+        MESSAGING_PRIVACY(R.string.settings_messaging_privacy),
         FILES(R.string.file_settings);
 
         final int title;
@@ -62,6 +63,8 @@ public final class PreferenceSectionActivity extends AppCompatActivity {
                             R.string.add_contact_on_accept, R.string.add_contact_on_accept_summary, true);
                 }
                 case FILTERS -> addFilters(screen);
+                case MESSAGING_PRIVACY -> addToggle(screen, "privacy_send_typing",
+                        R.string.privacy_send_typing, R.string.privacy_send_typing_summary, false);
                 case FILES -> addFileSettings(screen);
             }
             setPreferenceScreen(screen);

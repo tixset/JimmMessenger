@@ -12,6 +12,7 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.jimm.android.ui.PopupMenuIcons;
 import org.jimm.android.model.Contact;
 import org.jimm.android.net.IcqGateway;
 import org.jimm.android.net.IcqGateway.PendingAuthorization;
@@ -26,6 +27,8 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
     private TextView status;
     private boolean sending;
     private boolean showingHistory;
+    private int historyFilter;
+    private final int[] historyFilters = {R.string.auth_filter_all, R.string.auth_decision_accepted, R.string.auth_decision_declined};
     private TextView title;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes =
             (prefs, key) -> refresh();
@@ -35,20 +38,38 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_list_screen);
         title = findViewById(R.id.screenTitle);
-        if (savedInstanceState != null) showingHistory = savedInstanceState.getBoolean("history");
+        if (savedInstanceState != null) {
+            showingHistory = savedInstanceState.getBoolean("history");
+            historyFilter = savedInstanceState.getInt("historyFilter");
+        }
         android.widget.ImageButton menu = findViewById(R.id.screenMenuButton);
         menu.setImageResource(R.drawable.ic_more_vert);
         menu.setVisibility(android.view.View.VISIBLE);
         menu.setContentDescription(getString(R.string.ui_authorization_requests_menu));
         menu.setOnClickListener(anchor -> {
             androidx.appcompat.widget.PopupMenu popup = new androidx.appcompat.widget.PopupMenu(this, anchor);
-            popup.getMenu().add(showingHistory ? getString(R.string.auth_pending_requests) : getString(R.string.auth_decision_history));
-            popup.setOnMenuItemClickListener(item -> {
-                showingHistory = !showingHistory;
-                refresh();
-                return true;
-            });
-            popup.show();
+            int switchTitle = showingHistory ? R.string.auth_pending_requests : R.string.auth_decision_history;
+            popup.getMenu().add(0, switchTitle, 0, switchTitle)
+                    .setIcon(showingHistory ? R.drawable.ic_contact_allow : R.drawable.ic_chat_clock)
+                    .setOnMenuItemClickListener(item -> {
+                        showingHistory = !showingHistory;
+                        refresh();
+                        return true;
+                    });
+            if (showingHistory) {
+                popup.getMenu().add(0, R.string.auth_filter_decisions, 0, R.string.auth_filter_decisions).setIcon(R.drawable.ic_menu_search_user)
+                        .setOnMenuItemClickListener(item -> {
+                            String[] labels = java.util.Arrays.stream(historyFilters).mapToObj(this::getString).toArray(String[]::new);
+                            new MaterialAlertDialogBuilder(this).setTitle(R.string.auth_filter_decisions)
+                                    .setSingleChoiceItems(labels, historyFilter, (d, index) -> {
+                                        historyFilter = index;
+                                        d.dismiss();
+                                        refresh();
+                                    }).show();
+                            return true;
+                        });
+            }
+            PopupMenuIcons.show(popup, anchor);
         });
         list = findViewById(R.id.screenList);
         list.setEmptyView(findViewById(R.id.screenEmpty));
@@ -72,6 +93,7 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean("history", showingHistory);
+        state.putInt("historyFilter", historyFilter);
     }
 
     private void refresh() {
@@ -81,13 +103,12 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
             return;
         }
         List<PendingAuthorization> requests = IcqGateway.pendingAuthorizations(this);
-        List<String> labels = new ArrayList<>();
+        var rows = new ArrayList<AuthorizationRow>();
         for (PendingAuthorization request : requests) {
-            Contact contact = AppState.get(this).findContact(request.uin());
-            String name = contact == null ? request.uin() : Contact.labelWithUin(request.uin(), contact.getName());
-            labels.add(name);
+            rows.add(new AuthorizationRow(displayName(request.uin()), request.reason(), R.drawable.ic_menu_password,
+                    com.google.android.material.R.attr.colorOnSurface));
         }
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        bindRows(rows);
         list.setOnItemClickListener((parent, view, position, id) -> {
             if (!sending) review(requests.get(position));
         });
@@ -95,14 +116,19 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
     }
 
     private void refreshHistory() {
-        var decisions = IcqGateway.authorizationDecisions(this);
-        List<String> labels = new ArrayList<>();
+        var decisions = new ArrayList<>(IcqGateway.authorizationDecisions(this));
+        if (historyFilter != 0) decisions.removeIf(decision -> decision.granted() != (historyFilter == 1));
+        var rows = new ArrayList<AuthorizationRow>();
         var time = java.text.DateFormat.getDateTimeInstance();
         for (var decision : decisions) {
-            labels.add(decision.uin() + " · " + (decision.granted() ? getString(R.string.auth_decision_accepted) : getString(R.string.auth_decision_declined))
-                    + "\n" + time.format(new java.util.Date(decision.timestamp())));
+            String result = getString(decision.granted() ? R.string.auth_decision_accepted : R.string.auth_decision_declined);
+            rows.add(new AuthorizationRow(displayName(decision.uin()),
+                    result + " · " + time.format(new java.util.Date(decision.timestamp())),
+                    decision.granted() ? R.drawable.ic_contact_allow : R.drawable.ic_chat_cancel,
+                    decision.granted() ? com.google.android.material.R.attr.colorPrimary
+                            : com.google.android.material.R.attr.colorError));
         }
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        bindRows(rows);
         list.setOnItemClickListener((parent, view, position, id) -> {
             var decision = decisions.get(position);
             StringBuilder details = new StringBuilder(getString(R.string.auth_response_sent_at,
@@ -114,7 +140,7 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
                 details.append("\n\n").append(getString(R.string.auth_reply_reason_label)).append("\n").append(decision.responseReason());
             }
             var dialog = new MaterialAlertDialogBuilder(this)
-                    .setTitle(decision.uin() + " · " + (decision.granted() ? getString(R.string.auth_decision_accepted) : getString(R.string.auth_decision_declined)))
+                    .setTitle(displayName(decision.uin()) + " · " + (decision.granted() ? getString(R.string.auth_decision_accepted) : getString(R.string.auth_decision_declined)))
                     .setMessage(details)
                     .setPositiveButton(android.R.string.ok, null);
             if (decision.granted() && IcqGateway.hasGrantedAuthorization(this, decision.uin())) {
@@ -122,7 +148,33 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
             }
             dialog.show();
         });
-        showListStatus(decisions.size(), R.string.auth_empty_decisions, R.string.auth_decision_total);
+        showListStatus(decisions.size(), historyFilter == 0 ? R.string.auth_empty_decisions : R.string.auth_filter_empty,
+                R.string.auth_decision_total);
+    }
+
+    private record AuthorizationRow(String title, String subtitle, int icon, int tint) {}
+
+    private String displayName(String uin) {
+        Contact contact = AppState.get(this).findContact(uin);
+        return Contact.labelWithUin(uin, contact == null ? null : contact.getName());
+    }
+
+    private void bindRows(List<AuthorizationRow> rows) {
+        list.setAdapter(new ArrayAdapter<AuthorizationRow>(this, R.layout.authorization_list_item, rows) {
+            @Override public android.view.View getView(int position, android.view.View recycled, android.view.ViewGroup parent) {
+                var view = recycled == null ? getLayoutInflater().inflate(R.layout.authorization_list_item, parent, false) : recycled;
+                var row = getItem(position);
+                TextView heading = view.findViewById(android.R.id.text1);
+                TextView subtitle = view.findViewById(android.R.id.text2);
+                android.widget.ImageView icon = view.findViewById(R.id.authorizationRowIcon);
+                heading.setText(row.title());
+                subtitle.setText(row.subtitle());
+                subtitle.setVisibility(row.subtitle().isBlank() ? android.view.View.GONE : android.view.View.VISIBLE);
+                icon.setImageResource(row.icon());
+                icon.setColorFilter(com.google.android.material.color.MaterialColors.getColor(view, row.tint()));
+                return view;
+            }
+        });
     }
 
     private void confirmRevoke(String uin) {
@@ -170,7 +222,7 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
         reason.setHint(R.string.auth_reason);
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.auth_decline)
-                .setView(reason)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(reason))
                 .setPositiveButton(R.string.auth_send, (dialog, which) ->
                         respond(request, false, reason.getText().toString().trim()))
                 .setNegativeButton(android.R.string.cancel, null)

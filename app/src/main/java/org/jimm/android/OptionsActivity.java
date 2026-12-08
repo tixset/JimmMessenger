@@ -42,6 +42,7 @@ public class OptionsActivity extends AppCompatActivity {
 
             addSection(privacy, PreferenceSectionActivity.Section.AUTHORIZATION, R.drawable.ic_contact_allow);
             addSection(privacy, PreferenceSectionActivity.Section.FILTERS, R.drawable.ic_ignore);
+            addSection(privacy, PreferenceSectionActivity.Section.MESSAGING_PRIVACY, R.drawable.ic_menu_messages);
 
             PreferenceCategory messaging = addCategory(screen, R.string.settings_look_category);
             addPage(messaging, R.string.ui_interface_settings, R.drawable.ic_interface, InterfaceSettingsActivity.class);

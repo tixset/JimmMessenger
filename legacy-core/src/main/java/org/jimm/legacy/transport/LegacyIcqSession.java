@@ -145,6 +145,9 @@ public class LegacyIcqSession {
         }
 
         DisconnectPacket disconnect = (DisconnectPacket) response;
+        if (disconnect.getError() >= 0) {
+            throw new ProtocolException(201, disconnect.getError(), "Server auth error code=" + disconnect.getError());
+        }
         if (disconnect.getType() != DisconnectPacket.TYPE_SRV_COOKIE
                 || disconnect.getServer() == null
                 || disconnect.getCookie() == null) {
@@ -203,7 +206,7 @@ public class LegacyIcqSession {
         byte[] err = tlvs.get(0x0008);
         if (err != null && err.length >= 2) {
             int code = ((err[0] & 0xFF) << 8) | (err[1] & 0xFF);
-            throw new ProtocolException(201, 15, "Server auth error code=" + code);
+            throw new ProtocolException(201, code, "Server auth error code=" + code);
         }
 
         byte[] serverRaw = tlvs.get(0x0005);

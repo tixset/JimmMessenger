@@ -167,8 +167,8 @@ public class DisconnectPacket extends Packet {
             return new DisconnectPacket(flapSequence);
         } else if (uin != null && server != null && cookie != null && error == -1 && description == null) {
             return new DisconnectPacket(flapSequence, uin, server, cookie);
-        } else if (server == null && cookie == null && error != -1 && description != null) {
-            return new DisconnectPacket(flapSequence, error, description);
+        } else if (server == null && cookie == null && error != -1) {
+            return new DisconnectPacket(flapSequence, error, description == null ? "" : description);
         }
         throw new ProtocolException(135, 2, "Invalid disconnect TLV combination");
     }

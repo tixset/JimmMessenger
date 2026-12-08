@@ -90,6 +90,7 @@ public class IcqConnectionService extends Service {
                 Network old = defaultNetwork;
                 if (network.equals(old)) return;
                 defaultNetwork = network;
+                if (ConnectionIssue.noNetwork().equals(ConnectionIssue.last())) ConnectionIssue.report(null);
                 reconnectDelayMs = RECONNECT_DELAY_INITIAL_MS;
                 retryOnNewNetwork = true;
                 if (old != null || AppState.get(IcqConnectionService.this).isConnected()) {
@@ -289,6 +290,7 @@ public class IcqConnectionService extends Service {
             password = CredentialStore.password(prefs);
         } catch (IllegalArgumentException ex) {
             disconnectReason = ex.getMessage();
+            ConnectionIssue.report(ConnectionIssue.classify(this, ex));
             publishRetry(0, false, false);
             stopSelf();
             return;
@@ -296,6 +298,7 @@ public class IcqConnectionService extends Service {
         if (uin.isEmpty() || password.isEmpty()) {
             AppLogger.log("SVC", "Cannot reconnect: no credentials");
             disconnectReason = "No account credentials";
+            ConnectionIssue.report(new ConnectionIssue(R.string.connect_no_credentials, ConnectionIssue.Destination.ACCOUNT, -1));
             publishRetry(0, false, false);
             updateNotification("Disconnected (no credentials)");
             stopSelf();
@@ -310,6 +313,7 @@ public class IcqConnectionService extends Service {
         } catch (IllegalArgumentException ex) {
             AppLogger.log("SVC", "Cannot reconnect: " + ex.getMessage());
             disconnectReason = ex.getMessage();
+            ConnectionIssue.report(ConnectionIssue.classify(this, ex));
             publishRetry(0, false, false);
             updateNotification(UiErrors.describe(JimmApp.localizedContext(this), ex));
             stopSelf();
@@ -358,6 +362,7 @@ public class IcqConnectionService extends Service {
                                 reconnecting = false;
                                 reconnectDelayMs = RECONNECT_DELAY_INITIAL_MS;
                                 disconnectReason = "";
+                                ConnectionIssue.report(null);
                                 publishRetry(0, false, false);
                                 updateNotification("Connected");
                                 installDisconnectDelegate();
@@ -370,7 +375,7 @@ public class IcqConnectionService extends Service {
                             if (activeAttempt != attempt) return;
                             AppLogger.logError("SVC", "Reconnect session failed", ex);
                             handler.post(() -> {
-                                if (ConnectionState.isCurrent(attempt)) retryFailed(ex.getMessage());
+                                if (ConnectionState.isCurrent(attempt)) retryFailed(ex);
                             });
                         }
                     }, "svc-reconnect").start();
@@ -381,8 +386,7 @@ public class IcqConnectionService extends Service {
                     }
                     AppLogger.log("SVC", "Reconnect auth failed, retrying…");
                     handler.post(() -> {
-                        if (ConnectionState.isCurrent(attempt)) retryFailed(result instanceof Throwable error
-                                ? error.getMessage() : "Authorization failed");
+                        if (ConnectionState.isCurrent(attempt)) retryFailed(result instanceof Throwable error ? error : null);
                     });
                 }
             }
@@ -391,10 +395,12 @@ public class IcqConnectionService extends Service {
         new Thread(auth::execute, "svc-auth").start();
     }
 
-    private void retryFailed(String reason) {
+    private void retryFailed(Throwable error) {
+        String reason = error == null ? null : error.getMessage();
         if (stopping) return;
         reconnecting = false;
         disconnectReason = reason == null || reason.trim().isEmpty() ? "Reconnect failed" : reason;
+        ConnectionIssue.report(ConnectionIssue.classify(this, error));
         ConnectionState.transition(activeAttempt, ConnectionState.Phase.OFFLINE);
         scheduleReconnect();
     }
@@ -429,11 +435,13 @@ public class IcqConnectionService extends Service {
     }
 
     private Notification buildNotification(String statusText) {
-        Intent tapIntent = new Intent(this, ContactListActivity.class);
+        boolean connected = ConnectionState.phase() == ConnectionState.Phase.CONNECTED;
+        ConnectionIssue issue = connected ? null : ConnectionIssue.current();
+        Intent tapIntent = new Intent(this, connected ? ContactListActivity.class : ConnectionStatusActivity.class);
         tapIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, tapIntent, piFlags);
+        PendingIntent pi = PendingIntent.getActivity(this, connected ? 0 : 2, tapIntent, piFlags);
 
         Intent stopIntent = new Intent(this, IcqConnectionService.class);
         stopIntent.setAction(ACTION_STOP);
@@ -450,9 +458,14 @@ public class IcqConnectionService extends Service {
         final boolean isConnecting = reconnecting
             || retryState.deadline() > 0;
 
+        String status = notificationStatus(statusText);
+        String description = issue == null ? status : issue.text(JimmApp.localizedContext(this));
+        if (issue != null && !description.equals(status)) {
+            builder.setStyle(new Notification.BigTextStyle().bigText(description + "\n" + status));
+        }
         builder.setSmallIcon(isConnecting ? R.drawable.ic_status_connecting : R.drawable.ic_status_online)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText(notificationStatus(statusText))
+                .setContentText(description)
                 .setOngoing(true)
                 .setContentIntent(pi)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, JimmApp.localizedContext(this).getString(R.string.ui_disconnect), piStop);
@@ -513,6 +526,7 @@ public class IcqConnectionService extends Service {
         long attempt = ConnectionState.generation();
         long stopped = ConnectionState.invalidateCurrent();
         retryState = new RetryState("", 0, false, false);
+        ConnectionIssue.report(null);
         Context app = ctx.getApplicationContext();
         IcqGateway.get(app).cancelOpeningSession(attempt);
         app.stopService(new Intent(app, IcqConnectionService.class));

@@ -62,6 +62,11 @@ public abstract class HistoryDatabase extends RoomDatabase {
         public long timestamp;
     }
 
+    public static final class UnreadCount {
+        public String peer;
+        public int count;
+    }
+
     @Dao
     public interface Messages {
         @Insert(onConflict = OnConflictStrategy.REPLACE) void put(Message row);
@@ -70,15 +75,22 @@ public abstract class HistoryDatabase extends RoomDatabase {
         @Query("SELECT EXISTS(SELECT 1 FROM imports WHERE scope = :scope)") boolean imported(String scope);
         @Query("SELECT * FROM messages WHERE scope = :scope AND peer = :peer ORDER BY timestamp DESC, rowid DESC LIMIT :limit")
         List<Message> recent(String scope, String peer, int limit);
-        @Query("SELECT * FROM messages WHERE scope = :scope AND peer = :peer AND instr(searchBody, :query) > 0 "
-                + "ORDER BY timestamp DESC, rowid DESC LIMIT :limit")
-        List<Message> search(String scope, String peer, String query, int limit);
-        @Query("SELECT * FROM messages WHERE scope = :scope AND instr(searchBody, :query) > 0 "
-                + "ORDER BY timestamp DESC, rowid DESC LIMIT :limit")
-        List<Message> searchAll(String scope, String query, int limit);
+        @Query("SELECT * FROM messages WHERE scope = :scope AND (:peer IS NULL OR peer = :peer) "
+                + "AND timestamp >= :from AND timestamp < :until AND (:incoming IS NULL OR incoming = :incoming) "
+                + "AND (:query = '' OR instr(searchBody, :query) > 0) ORDER BY timestamp DESC, id DESC LIMIT :limit")
+        List<Message> searchFiltered(String scope, String peer, String query, long from, long until, Boolean incoming, int limit);
 
         @Query("SELECT * FROM messages WHERE scope = :scope AND peer = :peer AND id = :id LIMIT 1")
         Message find(String scope, String peer, String id);
+        @Query("SELECT * FROM messages WHERE scope = :scope AND peer = :peer AND timestamp >= :from AND timestamp < :to ORDER BY timestamp, rowid LIMIT 1")
+        Message firstOnDate(String scope, String peer, long from, long to);
+
+        @Query("UPDATE messages SET seen = 1 WHERE scope = :scope AND peer = :peer AND incoming = 1 AND timestamp <= :through")
+        void markReadThrough(String scope, String peer, long through);
+
+        @Query("SELECT * FROM messages WHERE scope = :scope AND peer = :peer AND incoming = 1 AND seen = 0 ORDER BY timestamp, rowid LIMIT 1")
+        Message firstUnread(String scope, String peer);
+
         @Query("SELECT * FROM messages WHERE scope = :scope AND peer = :peer AND timestamp <= :time "
                 + "ORDER BY timestamp DESC, CASE WHEN id = :id THEN 0 ELSE 1 END, rowid DESC LIMIT :limit")
         List<Message> before(String scope, String peer, String id, long time, int limit);
@@ -93,9 +105,16 @@ public abstract class HistoryDatabase extends RoomDatabase {
         List<Message> unread(String scope);
         @Query("SELECT DISTINCT peer FROM messages WHERE scope = :scope AND incoming = 1 AND seen = 0")
         List<String> unreadPeers(String scope);
+        @Query("SELECT peer, COUNT(*) AS count FROM messages WHERE scope = :scope AND incoming = 1 AND seen = 0 GROUP BY peer")
+        List<UnreadCount> unreadCounts(String scope);
 
         @Query("SELECT peer, MAX(timestamp) AS timestamp FROM messages WHERE scope = :scope GROUP BY peer")
         List<LastMessage> last(String scope);
+        @Query("SELECT m.* FROM (SELECT DISTINCT peer FROM messages WHERE scope = :scope) peers "
+                + "JOIN messages m ON m.rowid = (SELECT newest.rowid FROM messages newest "
+                + "WHERE newest.scope = :scope AND newest.peer = peers.peer "
+                + "ORDER BY newest.timestamp DESC, newest.rowid DESC LIMIT 1)")
+        List<Message> latestConversations(String scope);
         @Query("UPDATE messages SET seen = 1 WHERE scope = :scope AND peer = :peer AND incoming = 1 AND seen = 0")
         void markRead(String scope, String peer);
         @Query("SELECT delivery FROM messages WHERE scope = :scope AND id = :id")

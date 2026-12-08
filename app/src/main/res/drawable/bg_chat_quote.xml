@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="?attr/colorPrimary" />
+            <corners android:radius="4dp" />
+        </shape>
+    </item>
+    <item android:left="3dp">
+        <shape>
+            <solid android:color="?attr/colorSurfaceVariant" />
+            <corners android:topRightRadius="4dp" android:bottomRightRadius="4dp" />
+        </shape>
+    </item>
+</layer-list>

@@ -61,7 +61,7 @@ public class IgnoreListActivity extends AppCompatActivity {
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_add_to_ignore_list)
-                .setView(input)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
                 .setPositiveButton(R.string.ui_add, null)
                 .setNegativeButton(R.string.ui_cancel, null)
                 .create();

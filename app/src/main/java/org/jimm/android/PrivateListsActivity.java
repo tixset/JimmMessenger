@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import org.jimm.android.ui.MenuEntryAdapter;
+import org.jimm.android.model.MenuEntry;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.jimm.android.ui.UiStatusLabels;
@@ -107,10 +109,13 @@ public class PrivateListsActivity extends AppCompatActivity {
     }
 
     static void chooseList(AppCompatActivity activity, Consumer<Rule> onSelected) {
-        Rule[] choices = Rule.values();
+        Rule[] choices = {Rule.VISIBLE, Rule.INVISIBLE};
+        List<MenuEntry> entries = List.of(
+                new MenuEntry(UiStatusLabels.rule(activity, Rule.VISIBLE), 0, R.drawable.ic_contacts_offline_visible),
+                new MenuEntry(UiStatusLabels.rule(activity, Rule.INVISIBLE), 0, R.drawable.ic_contacts_offline_hidden));
         new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.ui_add_to_private_list)
-                .setItems(new String[]{UiStatusLabels.rule(activity, Rule.VISIBLE), UiStatusLabels.rule(activity, Rule.INVISIBLE)},
+                .setAdapter(new MenuEntryAdapter(activity, entries, true),
                         (dialog, which) -> onSelected.accept(choices[which]))
                 .show();
     }
@@ -122,7 +127,7 @@ public class PrivateListsActivity extends AppCompatActivity {
         uinInput.setHint(R.string.ui_uin);
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.label_add_to_1_s, UiStatusLabels.rule(this, rule)))
-                .setView(uinInput)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(uinInput))
                 .setPositiveButton(R.string.ui_add, null)
                 .setNegativeButton(R.string.ui_cancel, null)
                 .create();

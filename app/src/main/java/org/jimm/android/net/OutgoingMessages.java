@@ -57,13 +57,24 @@ final class OutgoingMessages {
         if (!expectedAccount.equals(prefs.getString("acc_uin", "").trim())) {
             throw new IOException("Active account has changed");
         }
-        byte[] fragments = IcbmText.encodeFragments(text);
+        IcbmText.encodeFragments(text);
         ChatMessage message = new ChatMessage(toUin, text, System.currentTimeMillis(), false, true);
         message.setDelivery(ChatMessage.Delivery.QUEUED);
-        AppState state = AppState.get(appContext);
-        state.addMessage(message);
-        sendOutgoing(state.historyScope(), message, fragments);
+        AppState.get(appContext).addMessage(message);
+        AppLogger.log("MSG", "Outgoing message queued");
         return message;
+    }
+
+    void submitQueued(String scope, ChatMessage message, boolean sameConnection) throws IOException {
+        if (!sameConnection) {
+            updateOutgoing(scope, message, ChatMessage.Delivery.FAILED);
+            return;
+        }
+        sendOutgoing(scope, message, IcbmText.encodeFragments(message.getText()));
+    }
+
+    void cancelQueued(String scope, ChatMessage message) {
+        updateOutgoing(scope, message, ChatMessage.Delivery.CANCELLED);
     }
 
     void retryTextMessage(ChatMessage message, String expectedAccount) throws IOException {
@@ -129,6 +140,7 @@ final class OutgoingMessages {
     private void updateOutgoing(String scope, ChatMessage message, ChatMessage.Delivery delivery) {
         AppState state = AppState.get(appContext);
         state.updateDelivery(scope, message, delivery);
+        AppLogger.log("MSG", "Outgoing delivery state=" + delivery.name());
         if (scope.equals(state.historyScope())) changed.accept(message.getContactUin());
     }
 

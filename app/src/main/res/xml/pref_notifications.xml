@@ -25,4 +25,15 @@
     <SwitchPreferenceCompat app:key="notif_only_closed"
         app:title="@string/notif_only_closed" app:summary="@string/notif_only_closed_summary"
         app:defaultValue="true" />
+    <ListPreference app:key="notif_preview" app:title="@string/notification_preview"
+        app:summary="@string/notification_preview_summary" app:defaultValue="full"
+        app:entries="@array/notification_preview_entries" app:entryValues="@array/notification_preview_values" />
+
+    <PreferenceCategory app:title="@string/quiet_hours_title">
+        <SwitchPreferenceCompat app:key="notif_quiet_hours" app:title="@string/quiet_hours_title"
+            app:summary="@string/quiet_hours_summary" app:defaultValue="false" />
+        <Preference app:key="notif_quiet_start" app:dependency="notif_quiet_hours" />
+        <Preference app:key="notif_quiet_end" app:dependency="notif_quiet_hours" />
+        <Preference app:key="notif_quiet_days" app:title="@string/quiet_hours_days" app:dependency="notif_quiet_hours" />
+    </PreferenceCategory>
 </PreferenceScreen>

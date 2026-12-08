@@ -4,6 +4,11 @@
 
     <PreferenceCategory app:title="@string/ui_appearance">
 
+        <SwitchPreferenceCompat app:key="ui_quick_navigation"
+            app:title="@string/quick_navigation"
+            app:summary="@string/quick_navigation_summary"
+            app:defaultValue="true" />
+
         <ListPreference
             app:key="ui_language"
             app:title="@string/ui_language"
@@ -63,7 +68,16 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/conversations_title">
+        <SwitchPreferenceCompat app:key="ui_show_conversations"
+            app:title="@string/show_conversations"
+            app:summary="@string/show_conversations_summary"
+            app:defaultValue="true" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/ui_chat">
+        <SwitchPreferenceCompat app:key="ui_enter_sends" app:title="@string/chat_enter_sends"
+            app:summary="@string/chat_enter_sends_summary" app:defaultValue="false" />
 
         <ListPreference app:key="ui_chat_texture"
             app:title="@string/chat_texture" app:dialogTitle="@string/chat_texture"

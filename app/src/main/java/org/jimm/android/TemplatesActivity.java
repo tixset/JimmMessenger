@@ -88,7 +88,7 @@ public class TemplatesActivity extends AppCompatActivity {
         input.setHint(R.string.ui_template_text);
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_new_template)
-                .setView(input)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
                 .setPositiveButton(R.string.ui_add, (d, w) -> {
                     String value = input.getText().toString().trim();
                     if (value.isEmpty()) {

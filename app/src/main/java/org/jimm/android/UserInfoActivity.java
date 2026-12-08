@@ -1,5 +1,6 @@
 package org.jimm.android;
 
+import org.jimm.android.ui.PopupMenuIcons;
 import org.jimm.android.ui.UiStatusLabels;
 
 import android.content.ClipData;
@@ -105,6 +106,24 @@ public class UserInfoActivity extends AppCompatActivity {
         new Thread(this::loadProfile, "user-details").start();
     }
 
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener authorizationChanged =
+            (prefs, key) -> {
+                if (key == null || key.startsWith("outgoing:")) {
+                    if (uin != null && !sections.isEmpty()) showProfile(displayedProfile, displayedDirectory);
+                }
+            };
+
+    @Override protected void onStart() {
+        super.onStart();
+        IcqGateway.authorizationRequests(this).registerOnSharedPreferenceChangeListener(authorizationChanged);
+        if (uin != null && !sections.isEmpty()) showProfile(displayedProfile, displayedDirectory);
+    }
+
+    @Override protected void onStop() {
+        IcqGateway.authorizationRequests(this).unregisterOnSharedPreferenceChangeListener(authorizationChanged);
+        super.onStop();
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
@@ -128,7 +147,7 @@ public class UserInfoActivity extends AppCompatActivity {
 
     private void showMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add(R.string.profile_copy_all).setOnMenuItemClickListener(item -> {
+        menu.getMenu().add(0, R.string.profile_copy_all, 0, R.string.profile_copy_all).setIcon(R.drawable.ic_contact_copy).setOnMenuItemClickListener(item -> {
             ClipboardManager clipboard = getSystemService(ClipboardManager.class);
             String text = allProfileText();
             if (clipboard != null && !text.isEmpty()) {
@@ -137,7 +156,7 @@ public class UserInfoActivity extends AppCompatActivity {
             }
             return true;
         });
-        menu.show();
+        PopupMenuIcons.show(menu, anchor);
     }
 
     private void loadProfile() {
@@ -257,6 +276,9 @@ public class UserInfoActivity extends AppCompatActivity {
             requiresAuth = prefer(requiresAuth, args.getBooleanExtra("authorizationRequired", false) ? "Yes" : "No");
         }
         append(text, getString(R.string.label_authorization_required), profileValue(requiresAuth));
+        if (IcqGateway.hasPendingOutgoingAuthorization(this, uin)) {
+            append(text, getString(R.string.auth_outgoing_pending), getString(R.string.auth_outgoing_pending_summary));
+        }
 
         sections.add(new ProfileSection(getString(R.string.label_general), text));
         section(getString(R.string.label_personal), info,

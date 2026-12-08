@@ -44,7 +44,6 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     private static final int MENU_PRIVATE = 3;
     private static final int MENU_DISCONNECT = 4;
     private static final int MENU_CONTACT_LIST = 5;
-    private static final int MENU_UNREAD = 6;
     private static final int MENU_OPTIONS = 7;
     private static final int MENU_TRAFFIC = 8;
     private static final int MENU_LOGS = 9;
@@ -58,6 +57,8 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     private static final int MENU_FILE_TRANSFERS = 18;
     private static final int MENU_SEARCH_MESSAGES = 19;
     private static final int MENU_AUTH_REQUESTS = 16;
+    private static final int MENU_CONVERSATIONS = 20;
+    private static final int MENU_BOOKMARKS = 21;
 
     private ListView mainMenuList;
     private TextView statusText;
@@ -73,6 +74,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         statusText = findViewById(R.id.statusText);
         ImageButton contactsButton = findViewById(R.id.mainContactsButton);
         state = AppState.get(this);
+        findViewById(R.id.mainConversationsButton).setOnClickListener(v -> openConversations(false));
 
         contactsButton.setOnClickListener(v -> {
             startActivity(new Intent(this, ContactListActivity.class));
@@ -89,6 +91,8 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         maybeRequestNotificationPermission();
     }
 
+    private boolean menuVisible;
+
     private final Runnable connectionChanged = () -> {
         rebuildMenu();
         updateStatusLine();
@@ -100,7 +104,11 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     @Override
     protected void onResume() {
         super.onResume();
+        menuVisible = true;
         ConnectionState.observe(connectionChanged);
+        IcqGateway.setIncomingMessageDelegate(peer -> runOnUiThread(() -> {
+            if (menuVisible && !isFinishing() && !isDestroyed()) rebuildMenu();
+        }));
         rebuildMenu();
         updateStatusLine();
         IcqGateway.authorizationRequests(this).registerOnSharedPreferenceChangeListener(authorizationChanges);
@@ -110,7 +118,9 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
 
     @Override
     protected void onPause() {
+        menuVisible = false;
         ConnectionState.remove(connectionChanged);
+        IcqGateway.setIncomingMessageDelegate(null);
         super.onPause();
         IcqGateway.authorizationRequests(this).unregisterOnSharedPreferenceChangeListener(authorizationChanges);
         IcqGateway.unregisterFileOfferDelegate(this);
@@ -139,7 +149,16 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         }
 
         addMenuSeparator(entries);
-        entries.add(new MenuEntry(getString(R.string.ui_contact_list), 2, R.drawable.ic_menu_people));
+        boolean showConversations = ConversationsActivity.isEnabled(this);
+        findViewById(R.id.mainConversationsButton).setVisibility(showConversations ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (showConversations) {
+            int unread = state.unreadCounts().values().stream().mapToInt(Integer::intValue).sum();
+            String conversations = getString(R.string.conversations_menu_title);
+            if (unread > 0) conversations = getString(R.string.conversation_unread_count, conversations, unread);
+            entries.add(new MenuEntry(conversations, 12, R.drawable.ic_menu_messages));
+            menuActions.add(MENU_CONVERSATIONS);
+        }
+        entries.add(new MenuEntry(getString(R.string.ui_contact_list), 2, R.drawable.ic_contacts));
         menuActions.add(MENU_CONTACT_LIST);
         addMenuSeparator(entries);
         entries.add(new MenuEntry(getString(R.string.ui_change_status), MiconSpriteProvider.ICON_CURRENT_STATUS));
@@ -149,14 +168,12 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         entries.add(new MenuEntry(getString(R.string.ui_private_status), MiconSpriteProvider.ICON_CURRENT_PRIVACY));
         menuActions.add(MENU_PRIVATE);
         addMenuSeparator(entries);
-        entries.add(new MenuEntry(getString(R.string.ui_unread_messages), 12, R.drawable.ic_menu_messages));
-        menuActions.add(MENU_UNREAD);
         int pending = IcqGateway.quietAuthorizationRequests(this)
                 ? 0 : IcqGateway.pendingAuthorizations(this).size();
         entries.add(new MenuEntry(pending == 0 ? getString(R.string.auth_requests_title) : getString(R.string.auth_requests_title) + " (" + pending + ")",
                 14, R.drawable.ic_menu_password));
         menuActions.add(MENU_AUTH_REQUESTS);
-        entries.add(new MenuEntry(getString(R.string.transfer_title), 14, R.drawable.ic_menu_traffic));
+        entries.add(new MenuEntry(getString(R.string.transfer_title), 14, R.drawable.ic_chat_files));
         menuActions.add(MENU_FILE_TRANSFERS);
         if (connected) {
             addMenuSeparator(entries);
@@ -175,6 +192,8 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         addMenuSeparator(entries);
         entries.add(new MenuEntry(getString(R.string.ui_search_messages), 5, R.drawable.ic_menu_search_user));
         menuActions.add(MENU_SEARCH_MESSAGES);
+        entries.add(new MenuEntry(getString(R.string.chat_bookmarks), 0, R.drawable.ic_chat_bookmark));
+        menuActions.add(MENU_BOOKMARKS);
         addMenuSeparator(entries);
         entries.add(new MenuEntry(getString(R.string.filter_quick_title), 4, R.drawable.ic_private));
         menuActions.add(-2);
@@ -262,12 +281,18 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 startActivity(new Intent(this, ChangePasswordActivity.class));
                 statusText.setText(R.string.ui_open_password_change);
                 break;
+            case MENU_CONVERSATIONS:
+                openConversations(!state.getUnreadPeers().isEmpty());
+                break;
             case MENU_CONTACT_LIST:
                 startActivity(new Intent(this, ContactListActivity.class));
                 statusText.setText(R.string.ui_open_contact_list);
                 break;
             case MENU_CONNECTION_STATUS:
                 startActivity(new Intent(this, ConnectionStatusActivity.class));
+                break;
+            case MENU_BOOKMARKS:
+                startActivity(new Intent(this, MessageBookmarksActivity.class));
                 break;
             case MENU_SEARCH_MESSAGES:
                 startActivity(new Intent(this, MessageSearchActivity.class));
@@ -277,10 +302,6 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 break;
             case MENU_AUTH_REQUESTS:
                 startActivity(new Intent(this, AuthorizationRequestsActivity.class));
-                break;
-            case MENU_UNREAD:
-                startActivity(new Intent(this, UnreadMessagesActivity.class));
-                statusText.setText(R.string.ui_open_unread_messages);
                 break;
             case MENU_OPTIONS:
                 startActivity(new Intent(this, OptionsActivity.class));
@@ -310,8 +331,17 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         startActivity(new Intent(this, AddGroupActivity.class));
     }
 
+    private void openConversations(boolean unread) {
+        if (ConversationsActivity.isEnabled(this)) {
+            startActivity(new Intent(this, ConversationsActivity.class)
+                    .putExtra(ConversationsActivity.EXTRA_UNREAD, unread));
+        }
+    }
+
     private String describeMenuAction(int action) {
         switch (action) {
+            case MENU_CONVERSATIONS:
+                return "open-conversations";
             case MENU_CONNECT:
                 return "connect";
             case MENU_STATUS:
@@ -332,8 +362,6 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 return "file-transfers";
             case MENU_AUTH_REQUESTS:
                 return "authorization-requests";
-            case MENU_UNREAD:
-                return "open-unread";
             case MENU_OPTIONS:
                 return "open-options";
             case MENU_TRAFFIC:

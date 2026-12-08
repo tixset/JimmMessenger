@@ -3,31 +3,10 @@
     style="@style/Jimm.Row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingStart="10dp">
 
-    <ImageView
-        android:id="@+id/menuItemIcon"
-        android:layout_width="20dp"
-        android:layout_height="20dp"
-        android:layout_marginEnd="4dp"
-        android:scaleType="fitCenter" />
-
-    <ImageView
-        android:id="@+id/contactRowXStatus"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginEnd="6dp"
-        android:scaleType="fitCenter"
-        android:visibility="gone" />
-
-    <ImageView
-        android:id="@+id/contactRowBirthday"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginEnd="6dp"
-        android:src="@drawable/ic_birthday_balloon"
-        android:contentDescription="@string/ui_birthday_balloon"
-        android:visibility="gone" />
+    <include layout="@layout/contact_status_icons" />
 
     <TextView
         android:id="@+id/menuItemText"

@@ -76,6 +76,7 @@ public final class EventSounds {
     }
 
     public static void presence(Context context, boolean online) {
+        if (org.jimm.android.QuietHours.active(context)) return;
         var preferences = PreferenceManager.getDefaultSharedPreferences(context);
         boolean onlineEnabled = preferences.getBoolean("snd_online", true);
         if (!(online ? onlineEnabled : preferences.getBoolean("snd_offline", onlineEnabled))) return;
@@ -91,6 +92,7 @@ public final class EventSounds {
     }
 
     public static void typing(Context context) {
+        if (org.jimm.android.QuietHours.active(context)) return;
         if (!PreferenceManager.getDefaultSharedPreferences(context).getBoolean("snd_typing", false)) return;
         MAIN.post(() -> {
             long now = SystemClock.elapsedRealtime();

@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import org.jimm.android.ui.MenuEntryAdapter;
+import org.jimm.android.model.MenuEntry;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import android.os.Bundle;
@@ -100,10 +102,11 @@ public class ContactListActivity extends AppCompatActivity {
         int statusButtonWidth = Math.round(28 * getResources().getDisplayMetrics().density);
         var statusParams = (LinearLayout.LayoutParams) ownStatusIcon.getLayoutParams();
         statusParams.width = statusButtonWidth;
+        statusParams.setMarginStart(Math.round(8 * getResources().getDisplayMetrics().density));
         statusParams.setMarginEnd(0);
         var extendedParams = (LinearLayout.LayoutParams) ownXStatusIcon.getLayoutParams();
         extendedParams.width = statusButtonWidth;
-        extendedParams.setMarginStart(0);
+        extendedParams.setMarginStart(Math.round(3 * getResources().getDisplayMetrics().density));
         headerRow.addView(ownStatusIcon, 0);
         headerRow.addView(ownXStatusIcon, 1);
         ownStatusIcon.setOnClickListener(v -> showStatusMenu());
@@ -398,7 +401,7 @@ public class ContactListActivity extends AppCompatActivity {
             totals.merge(groupId, 1, Integer::sum);
             if (isOnline) onlineCounts.merge(groupId, 1, Integer::sum);
             if (isOnline) online++;
-            if ((isOnline || !hideOffline) && (!filtering || contact.getUin().contains(query)
+            if ((isOnline || !hideOffline || IcqGateway.get(this).typingPresenceActive(contact.getUin())) && (!filtering || contact.getUin().contains(query)
                     || safe(contact.getName()).toLowerCase(java.util.Locale.ROOT).contains(query))) {
                 visible.add(contact);
             }
@@ -491,9 +494,12 @@ public class ContactListActivity extends AppCompatActivity {
     }
 
     private void showGroupContextMenu(GroupRow group) {
+        List<MenuEntry> entries = List.of(
+                new MenuEntry(getString(R.string.ui_rename_group), 0, R.drawable.ic_contact_edit),
+                new MenuEntry(getString(R.string.label_delete_group), 0, R.drawable.ic_contact_delete));
         new MaterialAlertDialogBuilder(this)
                 .setTitle(group.name())
-                .setItems(new String[]{getString(R.string.ui_rename_group), getString(R.string.label_delete_group)}, (dialog, which) -> {
+                .setAdapter(new MenuEntryAdapter(this, entries, true), (dialog, which) -> {
                     if (which == 0) {
                         showRenameGroup(group);
                     } else {
@@ -510,7 +516,7 @@ public class ContactListActivity extends AppCompatActivity {
         input.selectAll();
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_rename_group)
-                .setView(input)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
                 .setPositiveButton(R.string.ui_save, (dialog, which) -> {
                     String name = input.getText().toString();
                     runGatewayAction(() -> IcqGateway.get(this).renameContactGroup(group.groupId(), name),

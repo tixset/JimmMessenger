@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.MenuCompat;
 import androidx.preference.PreferenceManager;
 
+import org.jimm.android.ui.PopupMenuIcons;
 import org.jimm.android.logging.AppLogger;
 import org.jimm.android.logging.DiagnosticReport;
 
@@ -78,7 +79,8 @@ public class LogsActivity extends AppCompatActivity {
         androidx.appcompat.widget.PopupMenu popup = new androidx.appcompat.widget.PopupMenu(this, anchor);
         popup.setGravity(Gravity.END);
         popup.inflate(R.menu.logs_menu);
-        popup.getMenu().add(0, R.id.action_export_diagnostics, 0, R.string.logs_export_diagnostics);
+        popup.getMenu().add(0, R.id.action_export_diagnostics, 0, R.string.logs_export_diagnostics)
+                .setIcon(R.drawable.ic_debug);
         popup.getMenu().findItem(R.id.action_auto_scroll).setChecked(autoScroll);
         MenuCompat.setGroupDividerEnabled(popup.getMenu(), true);
         popup.setOnMenuItemClickListener(item -> {
@@ -113,7 +115,7 @@ public class LogsActivity extends AppCompatActivity {
             }
             return false;
         });
-        popup.show();
+        PopupMenuIcons.show(popup, anchor);
     }
 
     @Override

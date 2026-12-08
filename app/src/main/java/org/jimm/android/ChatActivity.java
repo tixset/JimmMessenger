@@ -14,7 +14,6 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import androidx.appcompat.widget.ListPopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -81,6 +80,39 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private Button olderMessages;
     private String anchorId;
     private String anchorScope;
+    private String unreadId;
+    private String positionedAnchor;
+    private ChatMessage quote;
+    private android.content.SharedPreferences chatNavigation;
+    private String navigationKey;
+
+    private int typingEvent;
+    private final Runnable typingIdle = () -> setTypingEvent(0);
+
+    private void updateTyping(int length) {
+        if (!observingContactStatus || !chatInput.hasFocus()) return;
+        chatInput.removeCallbacks(typingIdle);
+        if (length == 0) setTypingEvent(0);
+        else {
+            setTypingEvent(2);
+            chatInput.postDelayed(typingIdle, 3000);
+        }
+    }
+
+    private void setTypingEvent(int event) {
+        if (typingEvent == event) return;
+        typingEvent = event;
+        IcqGateway.get(this).sendTypingEvent(draftOwner, contactUin, event);
+    }
+
+    static String draftPrefix(android.content.SharedPreferences prefs, String account) {
+        try {
+            var settings = ConnectionSettings.read(prefs);
+            return account + "/" + settings.server() + ":" + settings.port() + "/";
+        } catch (IllegalArgumentException ex) {
+            return account + "//";
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -107,32 +139,31 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         olderMessages.setText(R.string.ui_load_older_messages);
         chatList.addHeaderView(olderMessages, null, false);
         olderMessages.setOnClickListener(v -> {
-            if (anchorId != null) {
-                anchorId = null;
-                chatList.setTranscriptMode(ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL);
-                refreshMessages();
-                chatList.setSelection(currentMessages.size());
-                return;
-            }
-            int before = currentMessages.size();
             visibleMessages += PAGE_SIZE;
             refreshMessages();
-            chatList.setSelection(currentMessages.size() - before + 1);
+        });
+        findViewById(R.id.chatLatest).setOnClickListener(v -> jumpToLatest());
+        chatList.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(android.widget.AbsListView view, int state) {}
+            @Override public void onScroll(android.widget.AbsListView view, int first, int visible, int total) {
+                findViewById(R.id.chatLatest).setVisibility(
+                        anchorId != null || first + visible < total ? View.VISIBLE : View.GONE);
+            }
         });
         chatInput = findViewById(R.id.chatInput);
         chatInput.setSaveEnabled(false);
+        chatInput.setOnKeyListener((view, keyCode, event) -> {
+            if ((keyCode != android.view.KeyEvent.KEYCODE_ENTER && keyCode != android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+                    || !event.hasNoModifiers() || !PreferenceManager.getDefaultSharedPreferences(this)
+                            .getBoolean("ui_enter_sends", false)) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP && !event.isCanceled()) sendMessage();
+            return true;
+        });
         var prefs = PreferenceManager.getDefaultSharedPreferences(this);
         draftOwner = prefs.getString("acc_uin", "").trim();
         localDataRevision = AccountStore.localDataRevision(this, draftOwner);
         if (!draftOwner.isEmpty() && !contactUin.isEmpty()) {
-            ConnectionSettings settings = null;
-            try {
-                settings = ConnectionSettings.read(prefs);
-            } catch (IllegalArgumentException ignored) {
-                // Keep drafts available while connection settings are incomplete.
-            }
-            String server = settings == null ? "" : settings.server() + ":" + settings.port();
-            draftKey = draftOwner + "/" + server + "/" + contactUin;
+            draftKey = draftPrefix(prefs, draftOwner) + contactUin;
             drafts = getSharedPreferences("chat_drafts", MODE_PRIVATE);
             chatInput.setText(drafts.getString(draftKey, ""));
             chatInput.setSelection(chatInput.length());
@@ -143,6 +174,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                     if (s.length() == 0) edit.remove(draftKey);
                     else edit.putString(draftKey, s.toString());
                     edit.apply();
+                    updateTyping(s.length());
                 }
                 @Override public void afterTextChanged(Editable s) {}
             });
@@ -181,10 +213,29 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             });
         }
 
+        String scope = state.historyScope();
+        chatNavigation = getSharedPreferences("chat_navigation", MODE_PRIVATE);
+        navigationKey = scope + "/" + contactUin + "/";
+        if (anchorScope == null) anchorScope = scope;
+        if (savedInstanceState != null) {
+            unreadId = savedInstanceState.getString("unreadId");
+            quote = state.findMessage(scope, contactUin, savedInstanceState.getString("quoteId", ""));
+        } else {
+            ChatMessage unread = state.firstUnreadMessage(contactUin);
+            unreadId = unread == null ? null : unread.getId();
+            if (anchorId == null) {
+                anchorId = unreadId != null ? unreadId : chatNavigation.getString(navigationKey + "position", null);
+            }
+        }
+        findViewById(R.id.chatQuoteDismiss).setOnClickListener(v -> showQuote(null));
+        findViewById(R.id.chatQuoteText).setOnClickListener(v -> {
+            if (quote != null) jumpToMessage(quote.getId());
+        });
+        showQuote(quote);
+
         state.markContactMessagesRead(contactUin);
         state.save(this);
         IcqGateway.clearMessageNotification(this, contactUin);
-        refreshMessages();
     }
 
     @Override
@@ -201,7 +252,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             chatInput.setText(drafts == null ? "" : drafts.getString(draftKey, ""));
             anchorId = null;
         }
-        ChatBackground.apply(findViewById(R.id.chatScreen));
+        ChatBackground.apply(findViewById(R.id.chatScreen), draftKey);
         ChatNotifications.showChat(this, draftOwner, contactUin);
         observingContactStatus = true;
         IcqGateway.setContactStatusDelegate(contactStatusChanged);
@@ -219,6 +270,9 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
 
     @Override
     protected void onPause() {
+        saveReadingPosition();
+        chatInput.removeCallbacks(typingIdle);
+        setTypingEvent(0);
         observingContactStatus = false;
         if (IcqGateway.peekContactStatusDelegate() == contactStatusChanged) {
             IcqGateway.setContactStatusDelegate(null);
@@ -251,7 +305,6 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void showChatContextMenu(View anchor) {
-        boolean muted = ChatNotifications.isMuted(this, draftOwner, contactUin);
         showChatActions(anchor, List.of(
                 new ChatAction(getString(R.string.ui_user_details), R.drawable.ic_menu_user_profile, this::showUserDetails),
                 ChatAction.separator(),
@@ -262,9 +315,13 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                         startActivity(new Intent(this, FileTransfersActivity.class)
                                 .putExtra(FileTransfersActivity.EXTRA_PEER, contactUin))),
                 new ChatAction(getString(R.string.ui_search_messages), R.drawable.ic_menu_search_user, this::searchHistory),
+                new ChatAction(getString(R.string.chat_jump_date), R.drawable.ic_chat_clock, this::chooseChatDate),
+                new ChatAction(getString(R.string.chat_bookmarks), R.drawable.ic_chat_bookmark, () ->
+                        startActivity(new Intent(this, MessageBookmarksActivity.class)
+                                .putExtra(EXTRA_CONTACT_UIN, contactUin))),
                 ChatAction.separator(),
-                new ChatAction(getString(muted ? R.string.chat_enable_notifications : R.string.chat_mute_notifications),
-                        R.drawable.ic_notification, () -> toggleChatNotifications(muted)),
+                new ChatAction(ChatNotifications.menuLabel(this, draftOwner, contactUin),
+                        R.drawable.ic_notification, () -> ChatNotifications.showMuteOptions(this, draftOwner, contactUin)),
                 ChatAction.separator(),
                 new ChatAction(getString(R.string.chat_textures_menu), R.drawable.ic_menu_settings, this::chooseChatTexture),
                 new ChatAction(getString(R.string.ui_history_retention), R.drawable.ic_chat_clock, this::chooseHistoryRetention),
@@ -280,47 +337,32 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void chooseChatTexture() {
-        var preferences = PreferenceManager.getDefaultSharedPreferences(this);
-        String[] values = getResources().getStringArray(R.array.chat_texture_values);
-        int selected = java.util.Arrays.asList(values)
-                .indexOf(preferences.getString(ChatBackground.PREFERENCE_KEY, "none"));
+        if (draftKey == null) return;
+        String[] textures = getResources().getStringArray(R.array.chat_texture_values);
+        String[] names = getResources().getStringArray(R.array.chat_texture_entries);
+        String[] labels = new String[names.length + 1];
+        labels[0] = getString(R.string.chat_texture_default);
+        System.arraycopy(names, 0, labels, 1, names.length);
+        var overrides = getSharedPreferences(ChatBackground.OVERRIDES_PREFERENCES, MODE_PRIVATE);
+        int selected = java.util.Arrays.asList(textures).indexOf(overrides.getString(draftKey, null)) + 1;
         new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_texture)
-                .setSingleChoiceItems(R.array.chat_texture_entries, selected, (dialog, index) -> {
-                    preferences.edit().putString(ChatBackground.PREFERENCE_KEY, values[index]).apply();
-                    ChatBackground.apply(findViewById(R.id.chatScreen));
+                .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                    var editor = overrides.edit();
+                    if (index == 0) editor.remove(draftKey);
+                    else editor.putString(draftKey, textures[index - 1]);
+                    editor.apply();
+                    ChatBackground.apply(findViewById(R.id.chatScreen), draftKey);
                     dialog.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private void toggleChatNotifications(boolean muted) {
-        String active = PreferenceManager.getDefaultSharedPreferences(this).getString("acc_uin", "").trim();
-        if (!draftOwner.equals(active)) return;
-        ChatNotifications.setMuted(this, draftOwner, contactUin, !muted);
-        if (!muted) IcqGateway.clearMessageNotification(this, contactUin);
-    }
-
     private void showChatActions(View anchor, List<ChatAction> actions) {
         var entries = new java.util.ArrayList<MenuEntry>(actions.size());
         for (var action : actions) entries.add(action.entry());
-        var popup = new ListPopupWindow(this);
-        popup.setAnchorView(anchor);
-        popup.setDropDownGravity(Gravity.END);
-        popup.setModal(true);
-        popup.setBackgroundDrawable(getDrawable(R.drawable.bg_menu_popup));
-        popup.setListSelector(getDrawable(R.drawable.list_selector));
-        var metrics = getResources().getDisplayMetrics();
-        popup.setContentWidth(Math.min(Math.round(272 * metrics.density),
-                metrics.widthPixels - Math.round(32 * metrics.density)));
-        popup.setAdapter(new MenuEntryAdapter(this, entries, true, true));
-        popup.setOnItemClickListener((parent, view, position, id) -> {
-            Runnable action = actions.get(position).action();
-            if (action == null) return;
-            popup.dismiss();
-            action.run();
-        });
-        popup.show();
+        org.jimm.android.ui.PopupMenuIcons.show(anchor, new MenuEntryAdapter(this, entries, true),
+                position -> actions.get(position).action().run());
     }
 
     private void searchHistory() {
@@ -328,7 +370,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         EditText query = new EditText(this);
         query.setSingleLine(true);
         query.setHint(R.string.ui_search_this_chat);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_search_messages).setView(query)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_search_messages).setView(org.jimm.android.ui.FormFields.dialogContent(query))
                 .setPositiveButton(R.string.ui_search, (dialog, button) -> {
                     String text = query.getText().toString().trim();
                     if (text.isEmpty()) return;
@@ -406,7 +448,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_save_dialog_as)
-                .setView(input)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
                 .setPositiveButton(R.string.ui_save, (d, w) -> {
                     String fileName = input.getText().toString().trim();
                     if (fileName.isEmpty()) {
@@ -492,7 +534,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         reason.setHint(R.string.auth_reason);
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.auth_decline)
-                .setView(reason)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(reason))
                 .setPositiveButton(R.string.auth_send, (dialog, which) ->
                         sendAuthorizationResponse(false, reason.getText().toString().trim()))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -527,10 +569,14 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString(EXTRA_MESSAGE_ID, anchorId);
+        state.putString("unreadId", unreadId);
+        if (quote != null) state.putString("quoteId", quote.getId());
     }
 
     private void refreshChatHeader() {
         Contact contact = AppState.get(this).findContact(contactUin);
+        findViewById(R.id.chatTypingIndicator).setVisibility(
+                IcqGateway.get(this).typingPresenceActive(contactUin) ? View.VISIBLE : View.GONE);
         TextView title = findViewById(R.id.chatTitle);
         title.setText(getString(R.string.label_chat_1_s, contact == null ? contactUin : contact.getName()));
 
@@ -559,57 +605,145 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         addContactButton.setVisibility(AddRosterContact.canAdd(this, draftOwner, contactUin)
                 ? View.VISIBLE : View.GONE);
         AppState state = AppState.get(this);
+        int first = Math.max(0, chatList.getFirstVisiblePosition() - 1);
+        String previousId = currentMessages != null && first < currentMessages.size()
+                ? currentMessages.get(first).getId() : null;
+        View topRow = chatList.getChildAt(chatList.getFirstVisiblePosition() == 0 ? 1 : 0);
+        int top = topRow == null ? 0 : topRow.getTop();
+        boolean atBottom = currentMessages == null || chatList.getLastVisiblePosition() >= currentMessages.size();
+        boolean reposition = anchorId != null && !anchorId.equals(positionedAnchor);
+
         if (anchorId != null) {
-            currentMessages = state.getMessageContext(anchorScope, contactUin, anchorId, PAGE_SIZE / 2);
-            if (!currentMessages.isEmpty()) {
-                chatList.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
-                olderMessages.setText(R.string.ui_back_to_latest_messages);
-                olderMessages.setVisibility(View.VISIBLE);
-                olderMessages.setEnabled(true);
-                chatList.setAdapter(new ChatMessageAdapter(this, currentMessages, anchorId));
-                for (int i = 0; i < currentMessages.size(); i++) {
-                    if (anchorId.equals(currentMessages.get(i).getId())) {
-                        chatList.setSelection(i + 1);
-                        break;
-                    }
-                }
-                chatStatus.setText(R.string.ui_search_result);
-                return;
+            currentMessages = state.getMessageContext(anchorScope, contactUin, anchorId, visibleMessages);
+            if (currentMessages.isEmpty()) {
+                anchorId = null;
+                chatNavigation.edit().remove(navigationKey + "position").apply();
+                Toast.makeText(this, R.string.ui_message_is_no_longer_available, Toast.LENGTH_SHORT).show();
             }
-            anchorId = null;
-            Toast.makeText(this, R.string.ui_message_is_no_longer_available, Toast.LENGTH_SHORT).show();
         }
-        olderMessages.setText(R.string.ui_load_older_messages);
-        currentMessages = state.getMessagesFor(contactUin, visibleMessages + 1);
+        if (anchorId == null) currentMessages = state.getMessagesFor(contactUin, visibleMessages + 1);
         boolean hasOlder = currentMessages.size() > visibleMessages;
-        if (hasOlder) currentMessages.remove(0);
+        if (anchorId == null && hasOlder) currentMessages.remove(0);
         olderMessages.setVisibility(hasOlder ? View.VISIBLE : View.GONE);
-        olderMessages.setEnabled(hasOlder);
-        if (chatList != null) {
-            chatList.setAdapter(new ChatMessageAdapter(this, currentMessages));
+        chatList.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
+        chatList.setAdapter(new ChatMessageAdapter(this, currentMessages, anchorId, unreadId));
+        positionedAnchor = anchorId;
+        String keep = reposition ? anchorId : previousId;
+        if (reposition || anchorId != null || !atBottom) {
+            for (int i = 0; i < currentMessages.size(); i++) {
+                if (currentMessages.get(i).getId().equals(keep)) {
+                    chatList.setSelectionFromTop(i + 1, reposition ? 0 : top);
+                    break;
+                }
+            }
+        } else {
+            chatList.setSelection(currentMessages.size());
         }
-        if (chatStatus != null) {
-            chatStatus.setText(currentMessages.isEmpty() ? getString(R.string.ui_ready) : getString(R.string.label_messages_1_d, currentMessages.size()));
+        chatStatus.setText(currentMessages.isEmpty() ? getString(R.string.ui_ready)
+                : getString(R.string.label_messages_1_d, currentMessages.size()));
+    }
+
+    private void saveReadingPosition() {
+        if (currentMessages == null || currentMessages.isEmpty()
+                || !AppState.get(this).historyScope().equals(anchorScope)) return;
+        var editor = chatNavigation.edit();
+        if (anchorId == null && chatList.getLastVisiblePosition() >= currentMessages.size()) {
+            editor.remove(navigationKey + "position");
+        } else {
+            int first = Math.min(currentMessages.size() - 1, Math.max(0, chatList.getFirstVisiblePosition() - 1));
+            editor.putString(navigationKey + "position", currentMessages.get(first).getId());
         }
+        editor.apply();
+    }
+
+    private void jumpToLatest() {
+        anchorId = null;
+        unreadId = null;
+        visibleMessages = PAGE_SIZE;
+        currentMessages = null;
+        refreshMessages();
+    }
+
+    private void jumpToMessage(String id) {
+        anchorScope = AppState.get(this).historyScope();
+        anchorId = id;
+        positionedAnchor = null;
+        visibleMessages = PAGE_SIZE;
+        refreshMessages();
+    }
+
+    private void chooseChatDate() {
+        var date = java.util.Calendar.getInstance();
+        new android.app.DatePickerDialog(this, (picker, year, month, day) -> {
+            date.clear();
+            date.set(year, month, day);
+            long start = date.getTimeInMillis();
+            date.add(java.util.Calendar.DAY_OF_MONTH, 1);
+            ChatMessage first = AppState.get(this).firstMessageOnDate(contactUin, start, date.getTimeInMillis());
+            if (first == null) chatStatus.setText(R.string.chat_no_messages_on_date);
+            else jumpToMessage(first.getId());
+        }, date.get(java.util.Calendar.YEAR), date.get(java.util.Calendar.MONTH),
+                date.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void showQuote(ChatMessage message) {
+        quote = message;
+        View panel = findViewById(R.id.chatQuotePanel);
+        panel.setVisibility(message == null ? View.GONE : View.VISIBLE);
+        if (message != null) ((TextView) findViewById(R.id.chatQuoteText)).setText(quoteExcerpt(message));
+    }
+
+    private static String quoteExcerpt(ChatMessage message) {
+        String text = message.getText().replaceAll("\\s+", " ").trim();
+        int length = text.codePointCount(0, text.length());
+        return length <= 120 ? text : text.substring(0, text.offsetByCodePoints(0, 120)) + "…";
     }
 
     private void showMessageContextMenu(ChatMessage message) {
-        boolean retry = message.getDelivery() == ChatMessage.Delivery.FAILED
-                || message.getDelivery() == ChatMessage.Delivery.UNKNOWN;
-        String[] actions = retry ? new String[]{getString(R.string.label_copy_text), getString(R.string.label_delete_message), getString(R.string.ui_retry_sending)}
-                : new String[]{getString(R.string.label_copy_text), getString(R.string.label_delete_message)};
+        String scope = AppState.get(this).historyScope();
+        var actions = new java.util.ArrayList<ChatAction>();
+        actions.add(new ChatAction(getString(R.string.chat_reply_quote), R.drawable.ic_chat_reply, () -> {
+            showQuote(message);
+            chatInput.requestFocus();
+        }));
+        String original = chatNavigation.getString(navigationKey + "reply/" + message.getId(), null);
+        if (original != null) {
+            actions.add(new ChatAction(getString(R.string.chat_open_original), R.drawable.ic_menu_messages,
+                    () -> jumpToMessage(original)));
+        }
+        boolean bookmarked = MessageBookmarksActivity.contains(this, scope, message);
+        actions.add(new ChatAction(getString(bookmarked ? R.string.chat_remove_bookmark : R.string.chat_add_bookmark),
+                R.drawable.ic_chat_bookmark, () -> MessageBookmarksActivity.setBookmarked(this, scope, message, !bookmarked)));
+        actions.add(new ChatAction(getString(R.string.label_copy_text), R.drawable.ic_contact_copy,
+                () -> copyMessageText(message)));
+        var delivery = message.getDelivery();
+        if (delivery == ChatMessage.Delivery.QUEUED) {
+            actions.add(new ChatAction(getString(R.string.chat_cancel_send), R.drawable.ic_chat_cancel,
+                    () -> cancelSend(scope, message)));
+        }
+        if (delivery == ChatMessage.Delivery.FAILED || delivery == ChatMessage.Delivery.UNKNOWN) {
+            actions.add(new ChatAction(getString(R.string.ui_retry_sending), R.drawable.ic_send,
+                    () -> retryMessage(message)));
+        }
+        actions.add(new ChatAction(getString(R.string.label_delete_message), R.drawable.ic_contact_delete,
+                () -> deleteMessage(message)));
+        var entries = new java.util.ArrayList<MenuEntry>(actions.size());
+        for (ChatAction action : actions) entries.add(action.entry());
         new MaterialAlertDialogBuilder(this)
                 .setTitle(message.isIncoming() ? R.string.chat_incoming : R.string.chat_outgoing)
-                .setItems(actions, (d, which) -> {
-                    if (which == 0) {
-                        copyMessageText(message);
-                    } else if (which == 1) {
-                        deleteMessage(message);
-                    } else if (which == 2) {
-                        retryMessage(message);
-                    }
-                })
-                .show();
+                .setAdapter(new MenuEntryAdapter(this, entries, true),
+                        (d, which) -> actions.get(which).action().run()).show();
+    }
+
+    private void cancelSend(String scope, ChatMessage message) {
+        new Thread(() -> {
+            boolean cancelled = IcqGateway.get(this).cancelQueuedMessage(scope, message);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                refreshMessages();
+                chatStatus.setText(cancelled ? R.string.chat_send_cancelled : R.string.chat_already_submitted);
+            });
+        }, "cancel-chat-send").start();
     }
 
     private void retryMessage(ChatMessage message) {
@@ -643,6 +777,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
 
     private void deleteMessage(ChatMessage message) {
         AppState state = AppState.get(this);
+        MessageBookmarksActivity.setBookmarked(this, state.historyScope(), message, false);
         state.removeMessage(message);
         state.save(this);
         refreshMessages();
@@ -660,12 +795,19 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
 
         if (!draftOwner.equals(PreferenceManager.getDefaultSharedPreferences(this)
                 .getString("acc_uin", "").trim())) return;
+        chatInput.removeCallbacks(typingIdle);
+        setTypingEvent(0);
         sendingMessage = true;
         chatStatus.setText(R.string.ui_sending);
-        String outgoingText = text;
+        ChatMessage repliedTo = quote;
+        String outgoingText = repliedTo == null ? text : "> " + quoteExcerpt(repliedTo) + "\n\n" + text;
         new Thread(() -> {
             try {
                 ChatMessage message = IcqGateway.get(this).sendTextMessage(contactUin, outgoingText, draftOwner);
+                if (repliedTo != null) {
+                    chatNavigation.edit().putString(navigationKey + "reply/" + message.getId(),
+                            repliedTo.getId()).apply();
+                }
                 runOnUiThread(() -> {
                     sendingMessage = false;
                     if (drafts != null && composed.equals(drafts.getString(draftKey, ""))) {
@@ -673,8 +815,16 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                     }
                     if (isDestroyed() || isFinishing()) return;
                     if (chatInput.getText().toString().equals(composed)) chatInput.setText("");
-                    refreshMessages();
+                    if (quote == repliedTo) showQuote(null);
+                    jumpToLatest();
                     chatStatus.setText(message.getDelivery().text(this));
+                    if (message.getDelivery() == ChatMessage.Delivery.QUEUED) {
+                        String scope = anchorScope;
+                        com.google.android.material.snackbar.Snackbar
+                                .make(chatList, R.string.label_queued, 4800)
+                                .setAction(R.string.chat_cancel_send, v -> cancelSend(scope, message))
+                                .show();
+                    }
                 });
             } catch (Exception ex) {
                 AppLogger.logError("MSG", "Failed to send message to " + contactUin, ex);

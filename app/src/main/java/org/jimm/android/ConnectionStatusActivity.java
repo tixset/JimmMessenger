@@ -17,6 +17,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.PopupMenu;
 
+import org.jimm.android.ui.PopupMenuIcons;
 import org.jimm.android.state.ConnectionState;
 import org.jimm.android.net.IcqGateway;
 
@@ -27,6 +28,8 @@ public class ConnectionStatusActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView details;
     private Button reconnect;
+    private Button issueSettings;
+    private ConnectionIssue displayedIssue;
     private String previous = "";
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
@@ -45,12 +48,17 @@ public class ConnectionStatusActivity extends AppCompatActivity {
         reconnect = findViewById(R.id.textScreenAction);
         reconnect.setText(R.string.connect_reconnect_now);
         reconnect.setOnClickListener(v -> IcqConnectionService.reconnectNow(this));
+        var actions = (android.widget.LinearLayout) reconnect.getParent();
+        issueSettings = new com.google.android.material.button.MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        issueSettings.setVisibility(View.GONE);
+        actions.addView(issueSettings, actions.indexOfChild(reconnect));
         var menu = (android.widget.ImageButton) findViewById(R.id.textScreenMenuButton);
         menu.setImageResource(R.drawable.ic_more_vert);
         menu.setVisibility(View.VISIBLE);
         menu.setOnClickListener(anchor -> {
             var popup = new PopupMenu(this, anchor);
-            popup.getMenu().add(R.string.profile_copy_all).setOnMenuItemClickListener(item -> {
+            popup.getMenu().add(0, R.string.profile_copy_all, 0, R.string.profile_copy_all).setIcon(R.drawable.ic_contact_copy).setOnMenuItemClickListener(item -> {
                 update();
                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
                 if (clipboard != null) {
@@ -59,7 +67,7 @@ public class ConnectionStatusActivity extends AppCompatActivity {
                 }
                 return true;
             });
-            popup.show();
+            PopupMenuIcons.show(popup, anchor);
         });
     }
 
@@ -77,6 +85,15 @@ public class ConnectionStatusActivity extends AppCompatActivity {
         var state = IcqConnectionService.retryState();
         List<String> rows = new ArrayList<>();
         var phase = ConnectionState.phase();
+        ConnectionIssue issue = phase == ConnectionState.Phase.CONNECTED ? null : ConnectionIssue.current();
+        if (!java.util.Objects.equals(issue, displayedIssue)) {
+            displayedIssue = issue;
+            issueSettings.setVisibility(issue == null ? View.GONE : View.VISIBLE);
+            if (issue != null) {
+                issueSettings.setText(issue.settingsLabel());
+                issueSettings.setOnClickListener(v -> issue.openSettings(this));
+            }
+        }
         reconnect.setVisibility(phase == ConnectionState.Phase.CONNECTED
                 || phase == ConnectionState.Phase.AUTHORIZING
                 || phase == ConnectionState.Phase.OPENING_SESSION ? View.GONE : View.VISIBLE);
@@ -90,7 +107,8 @@ public class ConnectionStatusActivity extends AppCompatActivity {
             if (!sync.isEmpty()) rows.add(sync);
         } else {
             String reason = state.reason().isEmpty() ? IcqGateway.lastDisconnectReason() : state.reason();
-            String localizedReason = reason.isEmpty() ? "" : UiErrors.describe(this, reason);
+            String localizedReason = issue != null ? issue.text(this)
+                    : reason.isEmpty() ? "" : UiErrors.describe(this, reason);
             var timeout = ConnectionState.lastTimeout();
             if (timeout != null) rows.add(timeout.text(this));
             if (!localizedReason.isEmpty() && !localizedReason.equals(phase.text(this))) {

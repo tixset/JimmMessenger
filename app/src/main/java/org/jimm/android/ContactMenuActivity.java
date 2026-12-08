@@ -129,8 +129,18 @@ public class ContactMenuActivity extends AppCompatActivity {
                 () -> showRemoveMyself(contact, false)));
         actions.add(new Action(MenuEntry.separator(), null));
         if (!IcqGateway.hasReceivedAuthorization(this, contact)) {
-            actions.add(new Action(getString(R.string.auth_request), R.drawable.ic_menu_password,
-                    () -> showAuthorizationForm(contact, false)));
+            boolean pending = IcqGateway.hasPendingOutgoingAuthorization(this, uin);
+            actions.add(new Action(getString(pending ? R.string.auth_outgoing_pending : R.string.auth_request),
+                    pending ? R.drawable.ic_chat_clock : R.drawable.ic_menu_password,
+                    () -> {
+                        if (IcqGateway.hasPendingOutgoingAuthorization(this, uin)) {
+                            new MaterialAlertDialogBuilder(this).setTitle(R.string.auth_outgoing_pending)
+                                    .setMessage(R.string.auth_outgoing_pending_summary)
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .setNeutralButton(R.string.auth_resend_request,
+                                            (d, w) -> showAuthorizationForm(contact, false)).show();
+                        } else showAuthorizationForm(contact, false);
+                    }));
         }
         if (IcqGateway.hasGrantedAuthorization(this, contact.getUin())) {
             actions.add(new Action(getString(R.string.auth_revoke), R.drawable.ic_menu_exit,
@@ -177,7 +187,7 @@ public class ContactMenuActivity extends AppCompatActivity {
         input.setText(contact.getName());
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_rename_contact)
-                .setView(input)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
                 .setPositiveButton(R.string.ui_save, (dialog, which) -> {
                     String name = input.getText().toString().trim();
                     if (name.isEmpty()) return;
@@ -250,10 +260,13 @@ public class ContactMenuActivity extends AppCompatActivity {
             toast(getString(R.string.contact_add_group_first));
             return;
         }
-        String[] names = groups.stream().map(ContactGroup::name).toArray(String[]::new);
+        List<MenuEntry> entries = new ArrayList<>();
+        for (ContactGroup group : groups) {
+            entries.add(new MenuEntry(group.name(), 0, R.drawable.ic_contact_group_closed));
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_move_to_group)
-                .setItems(names, (dialog, which) -> runGatewayAction(
+                .setAdapter(new MenuEntryAdapter(this, entries, true), (dialog, which) -> runGatewayAction(
                         () -> IcqGateway.get(this).moveContactToGroup(contact.getUin(), groups.get(which).id()),
                         getString(R.string.contact_moved), getString(R.string.contact_move_failed)))
                 .show();
@@ -264,7 +277,7 @@ public class ContactMenuActivity extends AppCompatActivity {
         reason.setHint(R.string.auth_reason);
         new MaterialAlertDialogBuilder(this)
                 .setTitle(futureGrant ? R.string.auth_allow_add : R.string.auth_request)
-                .setView(reason)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(reason))
                 .setPositiveButton(R.string.auth_send, (dialog, which) -> {
                     String text = reason.getText().toString().trim();
                     runGatewayAction(() -> {

@@ -290,6 +290,18 @@ public final class AppState {
         }
     }
 
+    public synchronized List<ChatMessage> latestConversations() {
+        var latest = new java.util.HashMap<String, ChatMessage>();
+        for (var row : history().latestConversations(storageScope)) {
+            latest.put(row.peer, row.toMessage());
+        }
+        for (ChatMessage message : messages) {
+            latest.merge(message.getContactUin(), message,
+                    (previous, current) -> current.getTimestamp() >= previous.getTimestamp() ? current : previous);
+        }
+        return new ArrayList<>(latest.values());
+    }
+
     public synchronized List<ChatMessage> getMessagesFor(String uin) {
         return getMessagesFor(uin, -1);
     }
@@ -309,18 +321,55 @@ public final class AppState {
     }
 
     public synchronized List<ChatMessage> searchMessages(String scope, String uin, String text, int limit) {
+        return searchMessages(scope, uin, text, Long.MIN_VALUE, Long.MAX_VALUE, null, limit);
+    }
+
+    public synchronized List<ChatMessage> searchMessages(String scope, String uin, String text,
+            long from, long until, Boolean incoming, int limit) {
         if (!storageScope.equals(scope)) return Collections.emptyList();
         String query = text.toLowerCase(java.util.Locale.ROOT);
         List<ChatMessage> out = new ArrayList<>();
-        var rows = uin == null ? history().searchAll(storageScope, query, limit)
-                : history().search(storageScope, uin, query, limit);
-        for (var row : rows) out.add(row.toMessage());
+        for (var row : history().searchFiltered(scope, uin, query, from, until, incoming, limit)) {
+            out.add(row.toMessage());
+        }
         for (ChatMessage message : messages) {
             if ((uin == null || message.getContactUin().equals(uin))
+                    && message.getTimestamp() >= from && message.getTimestamp() < until
+                    && (incoming == null || message.isIncoming() == incoming)
                     && message.getText().toLowerCase(java.util.Locale.ROOT).contains(query)) out.add(message);
         }
-        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp).reversed());
+        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp).reversed()
+                .thenComparing(ChatMessage::getId, java.util.Comparator.reverseOrder()));
         return out.size() <= limit ? out : new ArrayList<>(out.subList(0, limit));
+    }
+
+    public synchronized ChatMessage findMessage(String scope, String peer, String id) {
+        if (!storageScope.equals(scope)) return null;
+        for (ChatMessage message : messages) {
+            if (peer.equals(message.getContactUin()) && id.equals(message.getId())) return message;
+        }
+        var stored = history().find(scope, peer, id);
+        return stored == null ? null : stored.toMessage();
+    }
+
+    public synchronized ChatMessage firstUnreadMessage(String peer) {
+        var row = history().firstUnread(storageScope, peer);
+        return firstMatching(peer, row, message -> message.isIncoming() && !message.isRead());
+    }
+
+    public synchronized ChatMessage firstMessageOnDate(String peer, long from, long to) {
+        var row = history().firstOnDate(storageScope, peer, from, to);
+        return firstMatching(peer, row, message -> message.getTimestamp() >= from && message.getTimestamp() < to);
+    }
+
+    private ChatMessage firstMatching(String peer, HistoryDatabase.Message row,
+                                      java.util.function.Predicate<ChatMessage> matches) {
+        ChatMessage earliest = row == null ? null : row.toMessage();
+        for (ChatMessage message : messages) {
+            if (peer.equals(message.getContactUin()) && matches.test(message)
+                    && (earliest == null || message.getTimestamp() < earliest.getTimestamp())) earliest = message;
+        }
+        return earliest;
     }
 
     public synchronized List<ChatMessage> getMessageContext(String scope, String peer, String id, int radius) {
@@ -392,6 +441,11 @@ public final class AppState {
     public synchronized String historyScope() { return storageScope; }
 
     public synchronized void addMessage(ChatMessage message) {
+        if (message.isIncoming()) {
+            var archive = appContext.getSharedPreferences("conversation_archive", Context.MODE_PRIVATE);
+            String key = storageScope + "/" + message.getContactUin();
+            if (archive.contains(key)) archive.edit().remove(key).apply();
+        }
         if (saveHistoryEnabled()) {
             history().put(HistoryDatabase.Message.from(storageScope, message));
             pruneHistory();
@@ -425,6 +479,15 @@ public final class AppState {
         return peers;
     }
 
+    public synchronized java.util.Map<String, Integer> unreadCounts() {
+        var counts = new java.util.HashMap<String, Integer>();
+        for (var row : history().unreadCounts(storageScope)) counts.put(row.peer, row.count);
+        for (ChatMessage message : messages) {
+            if (message.isIncoming() && !message.isRead()) counts.merge(message.getContactUin(), 1, Integer::sum);
+        }
+        return counts;
+    }
+
     public synchronized List<ChatMessage> getUnreadMessages() {
         List<ChatMessage> out = new ArrayList<>();
         for (var row : history().unread(storageScope)) out.add(row.toMessage());
@@ -439,6 +502,15 @@ public final class AppState {
         history().markRead(storageScope, uin);
         for (ChatMessage message : messages) {
             if (message.getContactUin().equals(uin) && message.isIncoming()) message.setRead(true);
+        }
+    }
+
+    public synchronized void markContactMessagesReadThrough(String uin, long through) {
+        history().markReadThrough(storageScope, uin, through);
+        for (ChatMessage message : messages) {
+            if (message.isIncoming() && message.getContactUin().equals(uin) && message.getTimestamp() <= through) {
+                message.setRead(true);
+            }
         }
     }
 

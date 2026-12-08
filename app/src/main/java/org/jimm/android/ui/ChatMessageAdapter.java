@@ -19,6 +19,7 @@ import java.util.Locale;
 public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
     private final LayoutInflater inflater;
     private final String highlightedId;
+    private final String unreadId;
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
 
     public ChatMessageAdapter(Context context, List<ChatMessage> messages) {
@@ -26,7 +27,12 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
     }
 
     public ChatMessageAdapter(Context context, List<ChatMessage> messages, String highlightedId) {
+        this(context, messages, highlightedId, null);
+    }
+
+    public ChatMessageAdapter(Context context, List<ChatMessage> messages, String highlightedId, String unreadId) {
         super(context, 0, messages);
+        this.unreadId = unreadId;
         this.highlightedId = highlightedId;
         this.inflater = LayoutInflater.from(context);
     }
@@ -47,13 +53,24 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
             return convertView;
         }
 
+        holder.unread.setVisibility(message.getId().equals(unreadId) ? View.VISIBLE : View.GONE);
         boolean incoming = message.isIncoming();
         LinearLayout.LayoutParams rowParams = (LinearLayout.LayoutParams) holder.bubbleContainer.getLayoutParams();
         rowParams.gravity = incoming ? Gravity.START : Gravity.END;
         holder.bubbleContainer.setLayoutParams(rowParams);
 
         holder.bubble.setBackgroundResource(incoming ? R.drawable.bg_chat_incoming : R.drawable.bg_chat_outgoing);
-        holder.body.setText(ChatSmiles.get(getContext()).render(getContext(), message.getText()));
+        String text = message.getText();
+        int quoteEnd = text.indexOf('\n');
+        boolean hasQuote = text.startsWith("> ") && quoteEnd > 2
+                && text.startsWith("\n\n", quoteEnd) && quoteEnd + 2 < text.length();
+        var smiles = ChatSmiles.get(getContext());
+        holder.quote.setVisibility(hasQuote ? View.VISIBLE : View.GONE);
+        if (hasQuote) {
+            holder.quote.setText(smiles.render(getContext(), text.substring(2, quoteEnd)));
+            text = text.substring(quoteEnd + 2);
+        }
+        holder.body.setText(smiles.render(getContext(), text));
         holder.body.setTypeface(null, message.getId().equals(highlightedId)
                 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         String time = timeFormat.format(message.getTimestamp());
@@ -68,14 +85,18 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
     private static final class ViewHolder {
         final LinearLayout bubbleContainer;
         final View bubble;
+        final TextView quote;
         final TextView body;
         final TextView time;
+        final View unread;
 
         ViewHolder(View root) {
             bubbleContainer = root.findViewById(R.id.chatBubbleContainer);
             bubble = root.findViewById(R.id.chatBubble);
+            quote = root.findViewById(R.id.chatMessageQuote);
             body = root.findViewById(R.id.chatMessageBody);
             time = root.findViewById(R.id.chatMessageTime);
+            unread = root.findViewById(R.id.chatUnreadDivider);
         }
     }
 }

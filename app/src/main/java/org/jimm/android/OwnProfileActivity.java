@@ -52,6 +52,8 @@ public class OwnProfileActivity extends AppCompatActivity {
     private ArrayList<String> restoredEmailAddresses;
     private boolean[] restoredEmailVisibility;
     private TextView statusText;
+    private Bundle restoredCategories;
+    private final Map<Field, CategoryEditor> categoryEditors = new EnumMap<>(Field.class);
     private final Map<Field, EditText> textInputs = new EnumMap<>(Field.class);
     private final Map<Field, Integer> fieldTabs = new EnumMap<>(Field.class);
     private TextView uinText;
@@ -80,6 +82,7 @@ public class OwnProfileActivity extends AppCompatActivity {
         saveButton.setOnClickListener(v -> saveProfile());
         selectedTab = savedInstanceState == null ? 0 : savedInstanceState.getInt("profile_tab");
         if (savedInstanceState != null) {
+            restoredCategories = savedInstanceState.getBundle("profile_categories");
             restoredEmailAddresses = savedInstanceState.getStringArrayList("extra_email_addresses");
             restoredEmailVisibility = savedInstanceState.getBooleanArray("extra_email_visibility");
         }
@@ -91,6 +94,9 @@ public class OwnProfileActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt("profile_tab", selectedTab);
+        Bundle categories = restoredCategories == null ? new Bundle() : new Bundle(restoredCategories);
+        categoryEditors.forEach((field, editor) -> categories.putStringArrayList(field.name(), editor.draft()));
+        outState.putBundle("profile_categories", categories);
         if (emailRows != null) {
             var addresses = new ArrayList<String>(emailInputs.size());
             boolean[] visibility = new boolean[emailInputs.size()];
@@ -107,23 +113,29 @@ public class OwnProfileActivity extends AppCompatActivity {
         }
     }
 
+    private void showStatus(String message) {
+        statusText.setText(message);
+        statusText.setVisibility(View.VISIBLE);
+    }
+
     private void loadProfile() {
-        statusText.setText(R.string.ui_loading_profile_from_server);
+        showStatus(getString(R.string.ui_loading_profile_from_server));
         new Thread(() -> {
             try {
                 IcqGateway.get(this).requestOwnProfile((result, error) -> runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (result == null) {
-                        statusText.setText(error == null ? getString(R.string.profile_empty) : getString(R.string.profile_load_error, UiErrors.describe(this, error)));
+                        showStatus(error == null ? getString(R.string.profile_empty) : getString(R.string.profile_load_error, UiErrors.describe(this, error)));
                         return;
                     }
                     loadedInfo = result;
                     buildForm();
-                    statusText.setText(error == null ? getString(R.string.profile_ready) : getString(R.string.profile_partial));
+                    if (error == null) statusText.setVisibility(View.GONE);
+                    else showStatus(getString(R.string.profile_partial));
                 }));
             } catch (Exception ex) {
                 AppLogger.logError("INFO", "Own profile load failed", ex);
-                runOnUiThread(() -> statusText.setText(getString(R.string.profile_load_error, UiErrors.describe(this, ex))));
+                runOnUiThread(() -> showStatus(getString(R.string.profile_load_error, UiErrors.describe(this, ex))));
             }
         }, "own-profile-load-screen").start();
     }
@@ -139,8 +151,10 @@ public class OwnProfileActivity extends AppCompatActivity {
         field(getString(R.string.label_primary_email), Field.EMAIL, TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         buildEmailEditor();
         addTab(getString(R.string.label_interests));
-        multiline(getString(R.string.label_interests_up_to_4_entries), Field.EDIT_INTERESTS, getString(R.string.profile_category_format));
-        multiline(getString(R.string.label_past_information_up_to_3_entries), Field.EDIT_PAST, getString(R.string.profile_category_format));
+        buildCategoryEditor(Field.EDIT_INTERESTS, R.string.label_interests_up_to_4_entries,
+                R.string.profile_add_interest, R.string.profile_interest_description, 4);
+        buildCategoryEditor(Field.EDIT_PAST, R.string.label_past_information_up_to_3_entries,
+                R.string.profile_add_past, R.string.profile_past_description, 3);
 
         addTab(getString(R.string.label_personal));
         choice(getString(R.string.label_gender), Field.GENDER, Arrays.asList(getString(R.string.label_not_specified), getString(R.string.label_female), getString(R.string.label_male)),
@@ -197,6 +211,13 @@ public class OwnProfileActivity extends AppCompatActivity {
             savedValues.put(entry.getKey(), entry.getValue().get());
         }
         restoreEmailDraft();
+        if (restoredCategories != null) {
+            categoryEditors.forEach((field, editor) -> {
+                ArrayList<String> draft = restoredCategories.getStringArrayList(field.name());
+                if (draft != null) editor.restore(draft);
+            });
+            restoredCategories = null;
+        }
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
             public void onTabSelected(TabLayout.Tab tab) {
@@ -250,6 +271,8 @@ public class OwnProfileActivity extends AppCompatActivity {
     private TextView label(String name) {
         TextView label = new TextView(this);
         label.setText(name);
+        float density = getResources().getDisplayMetrics().density;
+        label.setPadding(0, Math.round(10 * density), 0, Math.round(4 * density));
         currentPane.addView(label);
         return label;
     }
@@ -377,13 +400,114 @@ public class OwnProfileActivity extends AppCompatActivity {
         emailError.setVisibility(message == null ? View.GONE : View.VISIBLE);
     }
 
-    private void multiline(String name, Field field, String format) {
-        field(name, field, TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        EditText input = textInputs.get(field);
-        input.setSingleLine(false);
-        input.setMinLines(3);
-        input.setGravity(Gravity.TOP | Gravity.START);
-        input.setHint(format);
+    private void buildCategoryEditor(Field field, int title, int addLabel, int descriptionLabel, int limit) {
+        heading(getString(title));
+        var editor = new CategoryEditor(currentPane, addLabel, descriptionLabel, limit);
+        for (String line : loadedInfo.get(field).split("\\r?\\n")) {
+            int divider = line.indexOf('|');
+            if (divider >= 0) {
+                String code = line.substring(0, divider).trim();
+                editor.addRow("0".equals(code) ? "" : code, line.substring(divider + 1).trim());
+            }
+        }
+        categoryEditors.put(field, editor);
+        fields.put(field, editor::serialize);
+        fieldTabs.put(field, panes.size() - 1);
+    }
+
+    private record CategoryInput(LinearLayout view, EditText code, EditText description) { }
+
+    private final class CategoryEditor {
+        private final LinearLayout rows = new LinearLayout(OwnProfileActivity.this);
+        private final Button add = new Button(OwnProfileActivity.this);
+        private final List<CategoryInput> entries = new ArrayList<>();
+        private final int descriptionLabel;
+        private final int limit;
+
+        CategoryEditor(LinearLayout pane, int addLabel, int descriptionLabel, int limit) {
+            this.descriptionLabel = descriptionLabel;
+            this.limit = limit;
+            rows.setOrientation(LinearLayout.VERTICAL);
+            pane.addView(rows);
+            add.setText(addLabel);
+            add.setOnClickListener(v -> {
+                EditText description = addRow("", "");
+                description.requestFocus();
+                var keyboard = getSystemService(android.view.inputmethod.InputMethodManager.class);
+                if (keyboard != null) keyboard.showSoftInput(description, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            });
+            pane.addView(add);
+        }
+
+        EditText addRow(String codeValue, String descriptionValue) {
+            var row = new LinearLayout(OwnProfileActivity.this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            var descriptionRow = new LinearLayout(OwnProfileActivity.this);
+            descriptionRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            var description = new EditText(OwnProfileActivity.this);
+            description.setInputType(TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            description.setSingleLine(true);
+            description.setHint(descriptionLabel);
+            description.setText(descriptionValue);
+            descriptionRow.addView(description, new LinearLayout.LayoutParams(0, -2, 1));
+            var remove = new androidx.appcompat.widget.AppCompatImageButton(OwnProfileActivity.this);
+            remove.setImageResource(R.drawable.ic_contact_delete);
+            remove.setContentDescription(getString(R.string.profile_remove_entry));
+            int touchSize = Math.round(48 * getResources().getDisplayMetrics().density);
+            descriptionRow.addView(remove, new LinearLayout.LayoutParams(touchSize, touchSize));
+            row.addView(descriptionRow);
+
+            var code = new EditText(OwnProfileActivity.this);
+            code.setInputType(NUMBER);
+            code.setSingleLine(true);
+            code.setHint(R.string.profile_optional_category_code);
+            code.setText(codeValue);
+            var codeParams = new LinearLayout.LayoutParams(-1, -2);
+            codeParams.topMargin = Math.round(6 * getResources().getDisplayMetrics().density);
+            row.addView(code, codeParams);
+            var rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = Math.round(8 * getResources().getDisplayMetrics().density);
+            rows.addView(row, rowParams);
+
+            var entry = new CategoryInput(row, code, description);
+            entries.add(entry);
+            remove.setOnClickListener(v -> {
+                entries.remove(entry);
+                rows.removeView(entry.view());
+                add.setEnabled(entries.size() < limit);
+            });
+            add.setEnabled(entries.size() < limit);
+            return description;
+        }
+
+        ArrayList<String> draft() {
+            var values = new ArrayList<String>(entries.size() * 2);
+            for (CategoryInput input : entries) {
+                values.add(input.code().getText().toString());
+                values.add(input.description().getText().toString());
+            }
+            return values;
+        }
+
+        void restore(List<String> values) {
+            entries.clear();
+            rows.removeAllViews();
+            add.setEnabled(true);
+            for (int i = 0; i + 1 < values.size(); i += 2) addRow(values.get(i), values.get(i + 1));
+        }
+
+        String serialize() {
+            var lines = new ArrayList<String>(entries.size());
+            for (CategoryInput input : entries) {
+                String code = input.code().getText().toString().trim();
+                String description = input.description().getText().toString()
+                        .replace('\r', ' ').replace('\n', ' ').trim();
+                if (code.isEmpty() && description.isEmpty()) continue;
+                lines.add((code.isEmpty() ? "0" : code) + " | " + description);
+            }
+            return String.join("\n", lines);
+        }
     }
 
     private void choice(String name, Field key, List<String> labels, List<String> codes, String current) {
@@ -438,7 +562,8 @@ public class OwnProfileActivity extends AppCompatActivity {
 
     private void addBirthdayPicker() {
         TextView label = label(getString(R.string.label_birthday));
-        Button picker = new Button(this);
+        Button picker = new com.google.android.material.button.MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
         picker.setId(View.generateViewId());
         label.setLabelFor(picker.getId());
         picker.setAllCaps(false);
@@ -489,7 +614,7 @@ public class OwnProfileActivity extends AppCompatActivity {
             if (!value.equals(savedValues.get(entry.getKey()))) changes.put(entry.getKey(), value);
         }
         if (changes.isEmpty()) {
-            statusText.setText(R.string.ui_no_changes_to_save);
+            showStatus(getString(R.string.ui_no_changes_to_save));
             return;
         }
 
@@ -529,11 +654,14 @@ public class OwnProfileActivity extends AppCompatActivity {
                 String message = UiErrors.describe(this, ex);
                 if (input != null) input.setError(message);
                 if (key == Field.EDIT_EMAILS) setEmailError(message);
-                statusText.setText(message);
+                showStatus(message);
                 invalid = true;
             }
         }
-        if (invalid) return;
+        if (invalid) {
+            AppLogger.log("INFO", "Profile update blocked by validation");
+            return;
+        }
 
         IcqGateway.UserInfo update = new IcqGateway.UserInfo(loadedInfo.getUin());
         boolean languagesChanged = false;
@@ -550,8 +678,9 @@ public class OwnProfileActivity extends AppCompatActivity {
             for (Field language : LANGUAGES) update.set(language, fields.get(language).get());
         }
 
+        AppLogger.log("INFO", "Profile update started: fields=" + changes.size());
         saveButton.setEnabled(false);
-        statusText.setText(R.string.ui_saving_profile);
+        showStatus(getString(R.string.ui_saving_profile));
         if (changes.size() == 1 && changes.containsKey(Field.MARITAL)) {
             finishSave(changes, java.util.Collections.singleton(Field.MARITAL), null);
             return;
@@ -569,6 +698,8 @@ public class OwnProfileActivity extends AppCompatActivity {
     }
 
     private void finishSave(Map<Field, String> changes, java.util.Set<Field> saved, String error) {
+        AppLogger.log("INFO", "Profile update " + (error == null ? "completed" : "unconfirmed")
+                + ": confirmed fields=" + saved.size());
         if (error == null && changes.containsKey(Field.MARITAL)) {
             getSharedPreferences("own_profile_local", Context.MODE_PRIVATE).edit()
                     .putString(loadedInfo.getUin() + ".marital", changes.get(Field.MARITAL)).apply();
@@ -589,11 +720,11 @@ public class OwnProfileActivity extends AppCompatActivity {
                 var tab = tabs.getTabAt(fieldTabs.get(Field.EDIT_EMAILS));
                 if (tab != null) tab.select();
             }
-            statusText.setText(getString(R.string.profile_save_error, UiErrors.describe(this, error)));
+            showStatus(getString(R.string.profile_save_error, UiErrors.describe(this, error)));
             return;
         }
         savedValues.putAll(changes);
-        statusText.setText(R.string.ui_profile_saved);
+        statusText.setVisibility(View.GONE);
         Toast.makeText(this, R.string.ui_profile_saved, Toast.LENGTH_SHORT).show();
     }
 }

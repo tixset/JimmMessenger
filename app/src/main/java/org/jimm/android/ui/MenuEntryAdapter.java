@@ -19,18 +19,11 @@ public class MenuEntryAdapter extends BaseAdapter {
     private final List<MenuEntry> entries;
     private final LayoutInflater inflater;
     private final boolean tintDrawables;
-    private final boolean compact;
-
     public MenuEntryAdapter(Context context, List<MenuEntry> entries) {
         this(context, entries, false);
     }
 
     public MenuEntryAdapter(Context context, List<MenuEntry> entries, boolean tintDrawables) {
-        this(context, entries, tintDrawables, false);
-    }
-
-    public MenuEntryAdapter(Context context, List<MenuEntry> entries, boolean tintDrawables, boolean compact) {
-        this.compact = compact;
         this.context = context;
         this.tintDrawables = tintDrawables;
         this.entries = entries;
@@ -62,17 +55,17 @@ public class MenuEntryAdapter extends BaseAdapter {
 
     @Override public int getViewTypeCount() { return 2; }
 
-    @Override public int getItemViewType(int position) { return isEnabled(position) ? 0 : 1; }
+    @Override public int getItemViewType(int position) { return entries.get(position).isSeparator() ? 1 : 0; }
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
-        if (!isEnabled(position)) {
+        if (entries.get(position).isSeparator()) {
             return convertView != null ? convertView : inflater.inflate(R.layout.menu_separator_item, parent, false);
         }
 
         View view = convertView;
         if (view == null) {
-            view = inflater.inflate(compact ? R.layout.chat_menu_item : R.layout.menu_list_item, parent, false);
+            view = inflater.inflate(R.layout.menu_list_item, parent, false);
         }
 
         MenuEntry entry = entries.get(position);
@@ -81,7 +74,7 @@ public class MenuEntryAdapter extends BaseAdapter {
 
         icon.clearColorFilter();
         boolean extended = entry.getIconIndex() == MiconSpriteProvider.ICON_CURRENT_XSTATUS;
-        int size = Math.round((compact ? 16 : extended ? 18 : 20) * context.getResources().getDisplayMetrics().density);
+        int size = Math.round((extended ? 18 : 20) * context.getResources().getDisplayMetrics().density);
         ViewGroup.LayoutParams params = icon.getLayoutParams();
         params.width = size;
         params.height = size;

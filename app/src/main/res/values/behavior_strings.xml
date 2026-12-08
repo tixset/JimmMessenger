@@ -71,4 +71,107 @@
     <string name="auth_quiet_requests_summary">Show incoming requests only on the Authorization requests screen.</string>
     <string name="auth_revoke">Revoke authorization</string>
     <string name="auth_revoke_confirm">Ask the server to remove you from %1$s’s contact list. The original decision stays in your history.</string>
+    <string name="conversations_menu_title">Conversations with users</string>
+    <string name="conversations_title">Conversations</string>
+    <string name="conversations_empty">No conversations</string>
+    <string name="conversation_open">Open conversation</string>
+    <string name="conversation_pin">Pin conversation</string>
+    <string name="conversation_unpin">Unpin conversation</string>
+    <string name="conversation_delete">Delete conversation</string>
+    <string name="conversation_pinned_name">%1$s · Pinned</string>
+    <string name="nav_contacts">Contacts</string>
+    <string name="nav_profile">Profile</string>
+    <string name="quick_navigation">Bottom navigation</string>
+    <string name="quick_navigation_summary">Show shortcuts to Conversations, Contacts, Settings, and Profile.</string>
+    <string name="chat_jump_latest">Jump to latest</string>
+    <string name="chat_jump_date">Jump to date</string>
+    <string name="chat_no_messages_on_date">No messages on this date</string>
+    <string name="chat_reply_quote">Reply with quote</string>
+    <string name="chat_open_original">Open original</string>
+    <string name="chat_bookmarks">Message bookmarks</string>
+    <string name="chat_no_bookmarks">No bookmarked messages</string>
+    <string name="chat_add_bookmark">Bookmark message</string>
+    <string name="chat_remove_bookmark">Remove bookmark</string>
+    <string name="chat_bookmark_filter">Filter by contact</string>
+    <string name="chat_bookmark_all">All contacts</string>
+    <string name="chat_cancel_send">Cancel sending</string>
+    <string name="chat_send_cancelled">Sending cancelled</string>
+    <string name="chat_already_submitted">The message has already left the queue</string>
+    <string name="conversations_unread">Unread conversations</string>
+    <string name="conversations_archive">Archived conversations</string>
+    <string name="conversations_filter">Show conversations</string>
+    <string name="conversations_unread_empty">No unread conversations</string>
+    <string name="conversations_archive_empty">No archived conversations</string>
+    <string name="conversation_unread_count">%1$s · %2$d unread</string>
+    <string name="conversation_draft">Draft: %1$s</string>
+    <string name="conversation_archive_action">Archive conversation</string>
+    <string name="conversation_unarchive">Restore from archive</string>
+    <string name="message_search_filters">Search filters</string>
+    <string name="message_search_filters_active">Search filters are active</string>
+    <string name="message_search_any_peer">All contacts</string>
+    <string name="message_search_peer">Contact</string>
+    <string name="message_search_direction">Message direction</string>
+    <string name="message_search_any_direction">Incoming and outgoing</string>
+    <string name="message_search_any_date">Any date</string>
+    <string name="message_search_from">From: %1$s</string>
+    <string name="message_search_until">Through: %1$s</string>
+    <string name="message_search_clear_filters">Clear filters</string>
+    <string name="message_search_invalid_dates">The start date must be on or before the end date.</string>
+    <string name="auth_outgoing_pending">Authorization request pending</string>
+    <string name="auth_outgoing_pending_summary">Your request has been sent. Wait for a reply. Resend only if you think the earlier request was lost.</string>
+    <string name="auth_resend_request">Resend request</string>
+    <string name="auth_filter_all">All decisions</string>
+    <string name="auth_filter_decisions">Filter decisions</string>
+    <string name="auth_filter_empty">No decisions match this filter</string>
+    <string name="connection_issue_no_network">No network connection</string>
+    <string name="connection_issue_rejected">The server rejected sign-in (code 0x%1$04X).</string>
+    <string name="connection_issue_refused">The server refused the connection.</string>
+    <string name="connection_issue_server_dns">The server address could not be resolved.</string>
+    <string name="connection_issue_proxy_settings">Check the proxy settings.</string>
+    <string name="connection_open_device_settings">Open device network settings</string>
+    <string name="connection_open_proxy_settings">Open proxy settings</string>
+    <string name="connection_open_server_settings">Open server settings</string>
+    <string name="chat_texture_default">Use default texture</string>
+    <string name="chat_muted_until">Notifications muted until %1$s</string>
+    <string name="chat_mute_one_hour">Mute for one hour</string>
+    <string name="chat_mute_choose_time">Mute until a chosen time…</string>
+    <string name="chat_mute_indefinitely">Mute until turned back on</string>
+    <string name="chat_mute_future_time">Choose a time in the future.</string>
+    <string name="chat_enter_sends">Enter sends messages</string>
+    <string name="chat_enter_sends_summary">On a hardware keyboard, press Enter to send or Shift+Enter for a new line.</string>
+    <string name="privacy_send_typing">Send typing indicator</string>
+    <string name="privacy_send_typing_summary">Share when you start or stop typing with contacts whose clients support it.</string>
+    <string name="quiet_hours_title">Quiet hours</string>
+    <string name="quiet_hours_summary">Silence sound and vibration during the schedule. Notifications still appear. Matching start and end times mean all day.</string>
+    <string name="quiet_hours_start">Start time</string>
+    <string name="quiet_hours_end">End time</string>
+    <string name="quiet_hours_days">Days</string>
+    <string name="quiet_hours_every_day">Every day</string>
+    <string name="quiet_hours_no_days">No days selected</string>
+    <string name="notification_preview">Message preview</string>
+    <string name="notification_preview_summary">Choose how much to show in message notifications, including on the lock screen.</string>
+    <string name="notification_preview_full">Sender and message</string>
+    <string name="notification_preview_name">Sender only</string>
+    <string name="notification_preview_generic">Hide sender and message</string>
+    <string name="notification_new_message">New message</string>
+    <string name="notification_mark_read">Mark as read</string>
+    <string name="notification_unread_chats">Unread conversations: %1$d</string>
+    <string name="transfer_retry">Send again</string>
+    <string name="transfer_retry_connect">Connect to this account to send the file again.</string>
+    <string name="transfer_retry_unavailable">The original file is unavailable. Select it again to send it.</string>
+
+    <string-array name="notification_preview_entries">
+        <item>@string/notification_preview_full</item>
+        <item>@string/notification_preview_name</item>
+        <item>@string/notification_preview_generic</item>
+    </string-array>
+    <string-array name="notification_preview_values" translatable="false">
+        <item>full</item>
+        <item>name</item>
+        <item>generic</item>
+    </string-array>
+    <string name="chat_peer_typing">Typing…</string>
+    <string name="show_conversations">Show conversations</string>
+    <string name="show_conversations_summary">Show the conversations list and its buttons. Chats remain available from contacts.</string>
+    <string name="settings_messaging_privacy">Messaging privacy</string>
 </resources>

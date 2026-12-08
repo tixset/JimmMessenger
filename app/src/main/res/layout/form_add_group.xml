@@ -7,7 +7,7 @@
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/groupNameField"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        style="@style/Jimm.OutlinedTextInput"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="@string/ui_group_name">
@@ -16,6 +16,7 @@
             android:id="@+id/groupNameInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@null"
             android:imeOptions="actionDone"
             android:inputType="textCapSentences"
             android:singleLine="true" />

@@ -232,7 +232,7 @@ public final class AppLogger {
                 || t.equals("AUTH") || t.equals("STATE") || t.equals("SVC") || t.equals("DEBUG")
                 || t.equals("AUTO") || t.equals("LOG") || t.equals("FILE") || t.equals("SEARCH")
                 || t.equals("STATUS") || t.equals("NET") || t.equals("MSG") || t.equals("ROSTER")
-                || t.equals("PRIV") || t.equals("HISTORY")) {
+                || t.equals("PRIV") || t.equals("HISTORY") || t.equals("TYPING") || t.equals("NOTIFY")) {
             return Level.INFO;
         }
         return Level.DEBUG;

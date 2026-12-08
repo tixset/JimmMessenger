@@ -26,7 +26,7 @@ final class SsiAuthorizationManager {
 
     interface Events {
         void granted(String uin);
-        void received(String uin, String message);
+        void received(String account, String uin, String message, long timestamp);
     }
 
     private final Context appContext;
@@ -41,8 +41,18 @@ final class SsiAuthorizationManager {
 
     private static String hexWord(int code) { return String.format(java.util.Locale.ROOT, "0x%04X", code); }
 
-    void request(String uin, String reason) throws IOException {
-        sendAuthorization(SsiAuthorization.REQUEST, uin, reason, false);
+    void request(String account, String uin, String reason) throws IOException {
+        synchronized (AUTHORIZATION_REQUEST_LOCK) {
+            sendAuthorization(SsiAuthorization.REQUEST, uin, reason, false);
+            authorizationRequests(appContext).edit().putBoolean(outgoingPrefix(account) + uin, true).apply();
+        }
+    }
+
+    private static String outgoingPrefix(String account) { return "outgoing:" + account + ":"; }
+
+    static boolean hasPendingOutgoing(Context context, String uin) {
+        String account = selectedAuthorizationAccount(context);
+        return !account.isEmpty() && authorizationRequests(context).getBoolean(outgoingPrefix(account) + uin, false);
     }
 
     void grant(String uin, String reason) throws IOException {
@@ -123,6 +133,7 @@ final class SsiAuthorizationManager {
             if (pending.equals(requests.getString(key, null))) edit.remove(key);
             edit.apply();
         }
+        AppLogger.log("AUTH", granted ? "Incoming authorization request accepted" : "Incoming authorization request declined");
         if (IcqGateway.quietAuthorizationRequests(appContext)) return;
         AppState state = AppState.get(appContext);
         int status = granted ? R.string.auth_request_accepted : R.string.auth_request_declined;
@@ -150,7 +161,8 @@ final class SsiAuthorizationManager {
             SharedPreferences.Editor edit = prefs.edit();
             for (String key : prefs.getAll().keySet()) {
                 if (key.startsWith(authorizationKey(account, "")) || key.startsWith(authorizationDecisionPrefix(account))
-                        || key.startsWith(grantPrefix(account)) || key.startsWith(receivedGrantPrefix(account))) {
+                        || key.startsWith(grantPrefix(account)) || key.startsWith(receivedGrantPrefix(account))
+                        || key.startsWith(outgoingPrefix(account))) {
                     edit.remove(key);
                 }
             }
@@ -216,9 +228,12 @@ final class SsiAuthorizationManager {
             if (IcqGateway.quietAuthorizationRequests(appContext)) return;
             message = R.string.auth_incoming_request;
         } else {
+            synchronized (AUTHORIZATION_REQUEST_LOCK) {
+                var edit = authorizationRequests(appContext).edit().remove(outgoingPrefix(selfUin) + uin);
+                if (event.accepted()) edit.putBoolean(receivedGrantPrefix(selfUin) + uin, true);
+                edit.apply();
+            }
             if (event.accepted()) {
-                authorizationRequests(appContext).edit()
-                        .putBoolean(receivedGrantPrefix(selfUin) + uin, true).apply();
                 Contact contact = AppState.get(appContext).findContact(uin);
                 if (contact != null) {
                     contact.setAuthorized(true);
@@ -240,9 +255,10 @@ final class SsiAuthorizationManager {
         if (state.findContact(uin) == null) {
             state.addContact(new Contact(uin, uin, "Unknown", event.accepted()));
         }
-        state.addMessage(new ChatMessage(uin, text, System.currentTimeMillis(), true, false));
+        long timestamp = System.currentTimeMillis();
+        state.addMessage(new ChatMessage(uin, text, timestamp, true, false));
         state.save(appContext);
-        events.received(uin, text);
+        events.received(selfUin, uin, text, timestamp);
     }
 
 }

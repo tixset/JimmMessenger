@@ -4,7 +4,7 @@ import android.os.Bundle;
 import org.jimm.android.ui.UiStatusLabels;
 import android.widget.ImageButton;
 import android.widget.ListView;
-import android.widget.PopupMenu;
+import androidx.appcompat.widget.PopupMenu;
 import android.view.View;
 import android.widget.TextView;
 
@@ -109,7 +109,8 @@ public class StatusSelectActivity extends AppCompatActivity {
     private void showStatusOptions(View anchor) {
         AppState state = AppState.get(this);
         PopupMenu options = new PopupMenu(this, anchor);
-        options.getMenu().add(R.string.show_birthday_balloon).setCheckable(true).setChecked(state.isBirthdayBalloonEnabled());
+        options.getMenu().add(0, R.string.show_birthday_balloon, 0, R.string.show_birthday_balloon).setIcon(R.drawable.ic_birthday_balloon)
+                .setCheckable(true).setChecked(state.isBirthdayBalloonEnabled());
         options.setOnMenuItemClickListener(item -> {
             boolean enabled = !item.isChecked();
             state.setBirthdayBalloonEnabled(enabled);
@@ -118,7 +119,7 @@ public class StatusSelectActivity extends AppCompatActivity {
                     enabled ? getString(R.string.birthday_enabled) : getString(R.string.birthday_disabled), true);
             return true;
         });
-        options.show();
+        org.jimm.android.ui.PopupMenuIcons.show(options, anchor);
     }
 
     private void pushPrivateStatus(ListView list, TextView status, String label) {

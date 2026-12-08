@@ -25,6 +25,16 @@
             android:ellipsize="end" />
 
         <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/mainConversationsButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/headerContentColor"
+            app:srcCompat="@drawable/ic_menu_messages"
+            android:scaleType="center"
+            android:contentDescription="@string/conversations_title" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/mainContactsButton"
             android:layout_width="48dp"
             android:layout_height="48dp"

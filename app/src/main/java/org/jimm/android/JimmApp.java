@@ -27,6 +27,7 @@ public class JimmApp extends Application {
                 .getString("ui_language", "auto"));
         AppLogger.init(this);
         AppLogger.log("APP", "Application started");
+        org.jimm.android.net.FileTransfers.initialize(this);
         try {
             CredentialStore.migrate(PreferenceManager.getDefaultSharedPreferences(this));
         } catch (IllegalArgumentException ex) {
@@ -50,6 +51,7 @@ public class JimmApp extends Application {
 
             @Override
             public void onActivityResumed(android.app.Activity activity) {
+                QuickNavigation.update(activity);
                 applySystemBars(activity);
                 AppLogger.log("LIFECYCLE", activity.getClass().getSimpleName() + " resumed");
             }

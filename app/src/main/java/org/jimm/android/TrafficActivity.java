@@ -8,7 +8,7 @@ import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageButton;
-import android.widget.PopupMenu;
+import androidx.appcompat.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -18,6 +18,7 @@ import androidx.preference.PreferenceManager;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.jimm.android.ui.PopupMenuIcons;
 import org.jimm.android.state.AppState;
 
 import java.math.BigDecimal;
@@ -163,9 +164,10 @@ public class TrafficActivity extends AppCompatActivity {
     private void showTrafficMenu(View anchor) {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.setGravity(Gravity.END);
-        popup.getMenu().add(0, R.id.action_reset_traffic, 0, R.string.traffic_reset_counters);
+        popup.getMenu().add(0, R.id.action_reset_traffic, 0, R.string.traffic_reset_counters)
+                .setIcon(R.drawable.ic_contact_delete);
         popup.setOnMenuItemClickListener(this::onTrafficMenuClick);
-        popup.show();
+        PopupMenuIcons.show(popup, anchor);
     }
 
     private boolean onTrafficMenuClick(MenuItem item) {

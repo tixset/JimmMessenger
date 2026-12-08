@@ -23,6 +23,7 @@ import org.jimm.android.state.ConnectionState;
 import org.jimm.android.ui.EventSounds;
 import org.jimm.legacy.protocol.FromIcqSrvPacket;
 import org.jimm.legacy.protocol.IcbmText;
+import org.jimm.legacy.protocol.TypingNotification;
 import org.jimm.legacy.protocol.RelayText;
 import org.jimm.legacy.protocol.IcqPresence;
 import org.jimm.legacy.protocol.XtrazStatus;
@@ -66,7 +67,7 @@ import static org.jimm.android.net.OscarBytes.writeTlv;
 
 public final class IcqGateway {
     private static final byte[] CLI_SETICBM_DATA = new byte[] {
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x1F, 0x40,
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x0B, 0x1F, 0x40,
             0x03, (byte) 0xE7, 0x03, (byte) 0xE7, 0x00, 0x00, 0x00, 0x00
     };
     private static final byte[] CLI_READY_DATA = hex(
@@ -143,6 +144,10 @@ public final class IcqGateway {
 
     public static void clearMessageNotification(Context context, String uin) {
         MessageNotifications.clear(context, uin);
+    }
+
+    public static void clearMessageNotifications(Context context, String account) {
+        MessageNotifications.clearAccount(context, account);
     }
 
     private static IcqGateway instance;
@@ -319,6 +324,9 @@ public final class IcqGateway {
     private volatile MainSession mainSession;
     private volatile long mainSessionAttempt;
     private String selfUin = "";
+    private final TypingPresence typingPresence;
+
+    public boolean typingPresenceActive(String peer) { return typingPresence.isTyping(peer); }
     private String privacySessionHost = "";
     private final Random random = new Random();
     private volatile SessionReplies sessionReplies = new SessionReplies();
@@ -352,6 +360,15 @@ public final class IcqGateway {
 
     private IcqGateway(Context context) {
         this.appContext = context.getApplicationContext();
+        typingPresence = new TypingPresence(peer -> {
+            ContactStatusDelegate listener = contactStatusDelegate;
+            if (listener != null) listener.onStatusChanged(peer);
+            if (!typingPresenceActive(peer)) MessageNotifications.clearTyping(appContext, peer);
+            else if (!ChatNotifications.isMuted(appContext, peer)) {
+                EventSounds.typing(appContext);
+                MessageNotifications.showTyping(appContext, selfUin, peer);
+            }
+        });
         presence = new ContactPresence(appContext, (uin, supported) -> {
             if (supported) relayPeers.add(uin);
             else relayPeers.remove(uin);
@@ -394,8 +411,8 @@ public final class IcqGateway {
                 if (contact != null && contact.getServerItemId() > 0) roster.subscribeContact(uin);
             }
 
-            @Override public void received(String uin, String message) {
-                MessageNotifications.show(appContext, uin, message);
+            @Override public void received(String account, String uin, String message, long timestamp) {
+                MessageNotifications.show(appContext, account, uin, message, timestamp);
                 IncomingMessageDelegate delegate = incomingMessageDelegate;
                 if (delegate != null) delegate.onNewMessage(uin);
             }
@@ -577,6 +594,7 @@ public final class IcqGateway {
             AppLogger.logWarn("NET", "Failed to disconnect main session cleanly", ignored);
         }
         mainSession = null;
+        typingPresence.reset();
         fileTransfers.sessionClosed(selfUin);
         messages.abandonOutgoing();
         relayPeers.clear();
@@ -680,6 +698,7 @@ public final class IcqGateway {
             return;
         }
         mainSession = null;
+        typingPresence.reset();
         fileTransfers.sessionClosed(selfUin);
         messages.abandonOutgoing();
         relayPeers.clear();
@@ -729,13 +748,38 @@ public final class IcqGateway {
     public synchronized ChatMessage sendTextMessage(String toUin, String text, String expectedAccount)
             throws IOException {
         ChatMessage message = messages.sendTextMessage(toUin, text, expectedAccount);
-        if (message.getDelivery() != ChatMessage.Delivery.FAILED) allowSender(expectedAccount, toUin);
+        String scope = AppState.get(appContext).historyScope();
+        long attempt = mainSessionAttempt;
+        userInfoTimeout.postDelayed(() -> new Thread(
+                () -> submitQueuedMessage(scope, attempt, expectedAccount, message),
+                "submit-chat-message").start(), 5000);
         return message;
+    }
+
+    private synchronized void submitQueuedMessage(String scope, long attempt, String account, ChatMessage message) {
+        AppState state = AppState.get(appContext);
+        boolean sameScope = scope.equals(state.historyScope());
+        if (sameScope && state.currentDelivery(message.getId()) != ChatMessage.Delivery.QUEUED) return;
+        try {
+            messages.submitQueued(scope, message, sameScope && attempt == mainSessionAttempt
+                    && account.equals(selfUin));
+            if (message.getDelivery() == ChatMessage.Delivery.WAITING) allowSender(account, message.getContactUin());
+        } catch (IOException ex) {
+            state.updateDelivery(scope, message, ChatMessage.Delivery.FAILED);
+            AppLogger.logWarn("MSG", "Could not submit queued message", ex);
+        }
+    }
+
+    public synchronized boolean cancelQueuedMessage(String scope, ChatMessage message) {
+        AppState state = AppState.get(appContext);
+        if (!scope.equals(state.historyScope())
+                || state.currentDelivery(message.getId()) != ChatMessage.Delivery.QUEUED) return false;
+        messages.cancelQueued(scope, message);
+        return true;
     }
 
     public synchronized void retryTextMessage(ChatMessage message, String expectedAccount) throws IOException {
         messages.retryTextMessage(message, expectedAccount);
-        if (message.getDelivery() == ChatMessage.Delivery.WAITING) allowSender(expectedAccount, message.getContactUin());
         if (message.getDelivery() == ChatMessage.Delivery.WAITING) allowSender(expectedAccount, message.getContactUin());
     }
 
@@ -809,7 +853,8 @@ public final class IcqGateway {
     public record AuthorizationDecision(String uin, boolean granted, long timestamp, String requestReason, String responseReason) {}
 
     public synchronized void requestAuthorization(String uin, String reason) throws IOException {
-        authorization.request(uin, reason);
+        ensureConnected();
+        authorization.request(selfUin, uin, reason);
     }
 
     public synchronized void grantFutureAuthorization(String uin, String reason) throws IOException {
@@ -871,6 +916,10 @@ public final class IcqGateway {
         state.clearLocalAccountData(appContext);
         SsiAuthorizationManager.clearLocalRequests(appContext, account);
         appContext.getSharedPreferences("own_nicknames", Context.MODE_PRIVATE).edit().remove(account).apply();
+    }
+
+    public static boolean hasPendingOutgoingAuthorization(Context context, String uin) {
+        return SsiAuthorizationManager.hasPendingOutgoing(context, uin);
     }
 
     public static boolean hasGrantedAuthorization(Context context, String uin) {
@@ -1087,15 +1136,13 @@ public final class IcqGateway {
             if (!messages.handleDeliveryReceipt(data) && data != null) receiveExtendedStatusText(replies, data);
             return;
         }
-        if (family == 0x0004 && command == 0x0014) {
-            if (data != null && data.length >= 13) {
-                int length = getByte(data, 10);
-                if (length > 0 && data.length >= 13 + length && getWord(data, 11 + length) == 2) {
-                    String peer = new String(data, 11, length, StandardCharsets.ISO_8859_1);
-                    if (!AppState.get(appContext).isIgnored(peer) && !ChatNotifications.isMuted(appContext, peer)) {
-                        EventSounds.typing(appContext);
-                    }
-                }
+        if (family == TypingNotification.FAMILY && command == TypingNotification.COMMAND) {
+            var event = TypingNotification.decode(data);
+            if (event == null) {
+                AppLogger.logWarn("TYPING", "Ignored malformed typing event");
+            } else if (!selfUin.equals(event.peer()) && !AppState.get(appContext).isIgnored(event.peer())) {
+                AppLogger.log("TYPING", "Received " + typingStateName(event.state()) + " from peer=" + event.peer());
+                typingPresence.update(mainSessionAttempt, event.peer(), event.state() == TypingNotification.TYPING);
             }
             return;
         }
@@ -1410,6 +1457,57 @@ public final class IcqGateway {
 
     private long offlineStorageFailedAttempt = -1; // Accessed by incomingEvents only.
 
+    private static String typingStateName(int state) {
+        return switch (state) {
+            case TypingNotification.STOPPED -> "stopped";
+            case TypingNotification.PAUSED -> "paused";
+            case TypingNotification.TYPING -> "started";
+            case TypingNotification.CLOSED -> "closed";
+            default -> "unknown";
+        };
+    }
+
+    public void sendTypingEvent(String account, String peer, int event) {
+        long attempt = ConnectionState.generation();
+        if (!peer.matches("[0-9]{1,10}")) return;
+        incomingEvents.execute(() -> {
+            synchronized (this) {
+                if (!ConnectionState.isCurrent(attempt) || !isConnected() || !selfUin.equals(account)
+                        || selfUin.equals(peer) || AppState.get(appContext).isIgnored(peer)) return;
+                if (!PreferenceManager.getDefaultSharedPreferences(appContext).getBoolean("privacy_send_typing", false)) {
+                    if (event == TypingNotification.TYPING) AppLogger.log("TYPING", "Outgoing indicator disabled");
+                    return;
+                }
+                try {
+                    sendSnac(TypingNotification.FAMILY, TypingNotification.COMMAND,
+                            TypingNotification.encode(peer, event));
+                    AppLogger.log("TYPING", "Sent " + typingStateName(event) + " to peer=" + peer);
+                } catch (IOException ex) {
+                    AppLogger.logWarn("TYPING", "Could not send typing state", ex);
+                }
+            }
+        });
+    }
+
+    public void markNotificationRead(String account, String scope, String peer, long through, Runnable completed) {
+        incomingEvents.execute(() -> {
+            try {
+                var app = AppState.get(appContext);
+                synchronized (app) {
+                    if (!scope.equals(app.historyScope()) || !account.equals(PreferenceManager
+                            .getDefaultSharedPreferences(appContext).getString("acc_uin", "").trim())) return;
+                    app.markContactMessagesReadThrough(peer, through);
+                    AppLogger.log("NOTIFY", "Marked messages read from notification");
+                    if (app.firstUnreadMessage(peer) == null) MessageNotifications.clear(appContext, peer);
+                }
+                IncomingMessageDelegate delegate = incomingMessageDelegate;
+                if (delegate != null) delegate.onNewMessage(peer);
+            } finally {
+                completed.run();
+            }
+        });
+    }
+
     private void onIncomingText(String fromUin, String text) {
         onIncomingText(fromUin, text, null);
     }
@@ -1422,6 +1520,10 @@ public final class IcqGateway {
         long attempt = mainSessionAttempt;
         if (!ConnectionState.isCurrent(attempt)) return;
         String account = selfUin;
+        if (live) {
+            typingPresence.update(attempt, fromUin, false);
+            MessageNotifications.clearTyping(appContext, fromUin);
+        }
         var settings = PreferenceManager.getDefaultSharedPreferences(appContext);
         var revisions = appContext.getSharedPreferences("local_account_data", Context.MODE_PRIVATE);
         long revision = revisions.getLong(account, 0);
@@ -1476,7 +1578,7 @@ public final class IcqGateway {
                         || revisions.getLong(account, 0) != revision || state.clearedSinceReceipt(fromUin, receivedAt)) return;
                 if (receipt != null) acknowledgePeer(attempt, fromUin, receipt);
                 AppLogger.log("MSG", "Incoming message from " + fromUin + " (" + text.length() + " characters)");
-                MessageNotifications.show(appContext, fromUin, text);
+                MessageNotifications.show(appContext, account, fromUin, text, received);
                 IncomingMessageDelegate delegate = incomingMessageDelegate;
                 if (delegate != null) delegate.onNewMessage(fromUin);
             } catch (RuntimeException ex) {
@@ -1549,6 +1651,12 @@ public final class IcqGateway {
 
     private void sendSetIcbm() throws IOException {
         sendSnac(0x0004, 0x0002, CLI_SETICBM_DATA);
+        byte[] parameters = CLI_SETICBM_DATA.clone();
+        parameters[5] = 3;
+        for (byte channel : new byte[]{2, 4}) {
+            parameters[1] = channel;
+            sendSnac(0x0004, 0x0002, parameters);
+        }
     }
 
     private void sendClientStatus() throws IOException {
@@ -1663,10 +1771,13 @@ public final class IcqGateway {
             NotificationManager nm = (NotificationManager) appContext.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
 
+            boolean quiet = org.jimm.android.QuietHours.active(appContext);
+            String channel = quiet ? FILE_OFFER_CHANNEL_ID + "_quiet" : FILE_OFFER_CHANNEL_ID;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
-                        FILE_OFFER_CHANNEL_ID, localized.getString(R.string.incoming_files_channel),
-                        NotificationManager.IMPORTANCE_HIGH);
+                        channel, localized.getString(R.string.incoming_files_channel),
+                        quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH);
+                if (quiet) ch.setSound(null, null);
                 nm.createNotificationChannel(ch);
             }
 
@@ -1684,7 +1795,7 @@ public final class IcqGateway {
 
             android.app.Notification.Builder builder;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                builder = new android.app.Notification.Builder(appContext, FILE_OFFER_CHANNEL_ID);
+                builder = new android.app.Notification.Builder(appContext, channel);
             } else {
                 //noinspection deprecation
                 builder = new android.app.Notification.Builder(appContext);
