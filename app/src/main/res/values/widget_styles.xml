@@ -4,4 +4,36 @@
         <item name="android:thumbTint">@color/switch_thumb_tint</item>
         <item name="android:trackTint">@color/switch_track_tint</item>
     </style>
+
+    <style name="Jimm.Toolbar" parent="">
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:background">?attr/headerColor</item>
+    </style>
+
+    <style name="Jimm.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/headerContentColor</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+
+    <style name="Jimm.Footer" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:background">?attr/colorSurfaceVariant</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <style name="Jimm.Row" parent="">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
 </resources>

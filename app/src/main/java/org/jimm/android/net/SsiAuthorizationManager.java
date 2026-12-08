@@ -50,6 +50,29 @@ final class SsiAuthorizationManager {
     }
 
 
+    static boolean hasGranted(Context context, String uin) {
+        String account = selectedAuthorizationAccount(context);
+        if (account.isEmpty()) return false;
+        SharedPreferences prefs = authorizationRequests(context);
+        String key = grantPrefix(account) + uin;
+        if (prefs.contains(key)) return prefs.getBoolean(key, false);
+        return authorizationDecisions(context).stream()
+                .anyMatch(decision -> decision.granted() && uin.equals(decision.uin()));
+    }
+
+    static boolean hasReceivedGrant(Context context, String uin) {
+        String account = selectedAuthorizationAccount(context);
+        return !account.isEmpty()
+                && authorizationRequests(context).getBoolean(receivedGrantPrefix(account) + uin, false);
+    }
+
+    void recordGrant(String account, String uin, boolean granted) {
+        authorizationRequests(appContext).edit().putBoolean(grantPrefix(account) + uin, granted).apply();
+    }
+
+    private static String grantPrefix(String account) { return "granted:" + account + ":"; }
+    private static String receivedGrantPrefix(String account) { return "received_grant:" + account + ":"; }
+
     public static List<PendingAuthorization> pendingAuthorizations(Context context) {
         String account = selectedAuthorizationAccount(context);
         List<PendingAuthorization> result = new ArrayList<>();
@@ -96,9 +119,11 @@ final class SsiAuthorizationManager {
                     .put(uin).put(granted).put(System.currentTimeMillis())
                     .put(requestReason).put(reason == null ? "" : reason).toString();
             SharedPreferences.Editor edit = requests.edit().putString(decisionKey, decision);
+            if (granted) edit.putBoolean(grantPrefix(selfUin) + uin, true);
             if (pending.equals(requests.getString(key, null))) edit.remove(key);
             edit.apply();
         }
+        if (IcqGateway.quietAuthorizationRequests(appContext)) return;
         AppState state = AppState.get(appContext);
         int status = granted ? R.string.auth_request_accepted : R.string.auth_request_declined;
         state.addMessage(new ChatMessage(uin, appContext.getString(status), System.currentTimeMillis(), false, true));
@@ -124,7 +149,8 @@ final class SsiAuthorizationManager {
             SharedPreferences prefs = authorizationRequests(context);
             SharedPreferences.Editor edit = prefs.edit();
             for (String key : prefs.getAll().keySet()) {
-                if (key.startsWith(authorizationKey(account, "")) || key.startsWith(authorizationDecisionPrefix(account))) {
+                if (key.startsWith(authorizationKey(account, "")) || key.startsWith(authorizationDecisionPrefix(account))
+                        || key.startsWith(grantPrefix(account)) || key.startsWith(receivedGrantPrefix(account))) {
                     edit.remove(key);
                 }
             }
@@ -187,9 +213,12 @@ final class SsiAuthorizationManager {
                 authorizationRequests(appContext).edit()
                         .putString(authorizationKey(selfUin, uin), UUID.randomUUID() + "\n" + event.reason()).apply();
             }
+            if (IcqGateway.quietAuthorizationRequests(appContext)) return;
             message = R.string.auth_incoming_request;
         } else {
             if (event.accepted()) {
+                authorizationRequests(appContext).edit()
+                        .putBoolean(receivedGrantPrefix(selfUin) + uin, true).apply();
                 Contact contact = AppState.get(appContext).findContact(uin);
                 if (contact != null) {
                     contact.setAuthorized(true);

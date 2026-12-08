@@ -1,6 +1,7 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -125,12 +126,19 @@ public class ContactMenuActivity extends AppCompatActivity {
                         getString(R.string.contact_ignore_failed))));
         actions.add(new Action(MenuEntry.separator(), null));
         actions.add(new Action(getString(R.string.ui_remove_myself_from_user_s_contact_list), R.drawable.ic_menu_exit,
-                () -> showRemoveMyself(contact)));
+                () -> showRemoveMyself(contact, false)));
         actions.add(new Action(MenuEntry.separator(), null));
-        actions.add(new Action(getString(R.string.auth_request), R.drawable.ic_menu_password,
-                () -> showAuthorizationForm(contact, false)));
-        actions.add(new Action(getString(R.string.auth_allow_add), R.drawable.ic_contact_allow,
-                () -> showAuthorizationForm(contact, true)));
+        if (!IcqGateway.hasReceivedAuthorization(this, contact)) {
+            actions.add(new Action(getString(R.string.auth_request), R.drawable.ic_menu_password,
+                    () -> showAuthorizationForm(contact, false)));
+        }
+        if (IcqGateway.hasGrantedAuthorization(this, contact.getUin())) {
+            actions.add(new Action(getString(R.string.auth_revoke), R.drawable.ic_menu_exit,
+                    () -> showRemoveMyself(contact, true)));
+        } else {
+            actions.add(new Action(getString(R.string.auth_allow_add), R.drawable.ic_contact_allow,
+                    () -> showAuthorizationForm(contact, true)));
+        }
         actions.add(new Action(MenuEntry.separator(), null));
         actions.add(new Action(getString(R.string.ui_move_to_group), R.drawable.ic_contact_groups_enabled,
                 () -> showMoveContactMenu(contact)));
@@ -167,7 +175,7 @@ public class ContactMenuActivity extends AppCompatActivity {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(contact.getName());
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_rename_contact)
                 .setView(input)
                 .setPositiveButton(R.string.ui_save, (dialog, which) -> {
@@ -188,14 +196,18 @@ public class ContactMenuActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void showRemoveMyself(Contact contact) {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.ui_remove_myself_from_user_s_contact_list)
-                .setMessage(getString(R.string.contact_remove_self_confirm, contact.getName()))
+    private void showRemoveMyself(Contact contact, boolean revoke) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(revoke ? R.string.auth_revoke : R.string.ui_remove_myself_from_user_s_contact_list)
+                .setMessage(revoke ? getString(R.string.auth_revoke_confirm, contact.getUin())
+                        : getString(R.string.contact_remove_self_confirm, contact.getName()))
                 .setPositiveButton(R.string.ui_remove, (dialog, which) -> new Thread(() -> {
                     try {
                         IcqGateway.get(this).removeMyselfFromContactList(uin, result -> runOnUiThread(() -> {
-                            if (!isFinishing() && !isDestroyed()) toast(result.text(this));
+                            if (!isFinishing() && !isDestroyed()) {
+                                toast(result.text(this));
+                                renderMenu();
+                            }
                         }));
                     } catch (IOException ex) {
                         runOnUiThread(() -> toast(getString(R.string.contact_remove_self_error, UiErrors.describe(this, ex))));
@@ -207,7 +219,7 @@ public class ContactMenuActivity extends AppCompatActivity {
 
     private void showDelete(Contact contact) {
         String scope = AppState.get(this).historyScope();
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_delete_contact)
                 .setMessage(getString(R.string.contact_delete_with_history, contact.getName()))
                 .setPositiveButton(R.string.ui_delete, (dialog, which) -> runGatewayAction(() -> {
@@ -239,7 +251,7 @@ public class ContactMenuActivity extends AppCompatActivity {
             return;
         }
         String[] names = groups.stream().map(ContactGroup::name).toArray(String[]::new);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_move_to_group)
                 .setItems(names, (dialog, which) -> runGatewayAction(
                         () -> IcqGateway.get(this).moveContactToGroup(contact.getUin(), groups.get(which).id()),
@@ -250,7 +262,7 @@ public class ContactMenuActivity extends AppCompatActivity {
     private void showAuthorizationForm(Contact contact, boolean futureGrant) {
         EditText reason = new EditText(this);
         reason.setHint(R.string.auth_reason);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(futureGrant ? R.string.auth_allow_add : R.string.auth_request)
                 .setView(reason)
                 .setPositiveButton(R.string.auth_send, (dialog, which) -> {

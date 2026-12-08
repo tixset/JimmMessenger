@@ -1,7 +1,9 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.Manifest;
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -37,7 +39,7 @@ public class ReceiveFileActivity extends AppCompatActivity {
 
     static void showOffer(AppCompatActivity activity, PendingFileOffer offer) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        new AlertDialog.Builder(activity)
+        new MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.transfer_offer_from, offer.getFromUin()))
                 .setMessage(activity.getString(R.string.transfer_file_size, offer.getFileName(), offer.getTotalSize()))
                 .setPositiveButton(R.string.transfer_accept, (dialog, which) -> activity.startActivity(intent(activity, offer.getId())))

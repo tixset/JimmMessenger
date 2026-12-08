@@ -1,5 +1,7 @@
 package org.jimm.android.ui;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.Context;
 import android.text.InputType;
 import android.widget.EditText;
@@ -33,7 +35,7 @@ public final class OwnXStatusDialog {
         text.setMinLines(2);
         text.setText(state.getOwnXStatusText());
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(context)
                 .setTitle(UiStatusLabels.extended(context, name))
                 .setView(text)
                 .setNegativeButton(android.R.string.cancel, null)

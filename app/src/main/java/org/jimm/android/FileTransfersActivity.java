@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
@@ -7,7 +9,6 @@ import android.widget.ArrayAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 
@@ -113,7 +114,7 @@ public class FileTransfersActivity extends AppCompatActivity {
             labels.add(getString(R.string.transfer_cancel));
             actions.add(() -> FileTransfers.cancel(row.id()));
         }
-        new AlertDialog.Builder(this).setTitle(row.name()).setItems(labels.toArray(new String[0]),
+        new MaterialAlertDialogBuilder(this).setTitle(row.name()).setItems(labels.toArray(new String[0]),
                 (dialog, index) -> {
                     if (account().equals(row.account())) actions.get(index).run();
                 }).setNegativeButton(android.R.string.cancel, null).show();

@@ -1,6 +1,8 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.InputType;
@@ -82,7 +84,7 @@ final class ProxySettingsDialog {
             public void onNothingSelected(AdapterView<?> parent) {}
         });
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(context)
                 .setTitle(account ? R.string.ui_proxy_override : R.string.ui_proxy)
                 .setView(scroll)
                 .setPositiveButton(R.string.ui_save, null)

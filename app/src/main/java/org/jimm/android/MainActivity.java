@@ -3,7 +3,6 @@ package org.jimm.android;
 import org.jimm.android.ui.UiStatusLabels;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -152,7 +151,8 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         addMenuSeparator(entries);
         entries.add(new MenuEntry(getString(R.string.ui_unread_messages), 12, R.drawable.ic_menu_messages));
         menuActions.add(MENU_UNREAD);
-        int pending = IcqGateway.pendingAuthorizations(this).size();
+        int pending = IcqGateway.quietAuthorizationRequests(this)
+                ? 0 : IcqGateway.pendingAuthorizations(this).size();
         entries.add(new MenuEntry(pending == 0 ? getString(R.string.auth_requests_title) : getString(R.string.auth_requests_title) + " (" + pending + ")",
                 14, R.drawable.ic_menu_password));
         menuActions.add(MENU_AUTH_REQUESTS);
@@ -205,20 +205,8 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void showFilters() {
-        var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-        String[] keys = {org.jimm.android.net.IncomingTextFilter.CONTACTS_ONLY,
-                org.jimm.android.net.IncomingTextFilter.LIMIT_FLOOD,
-                org.jimm.android.net.IncomingTextFilter.CHALLENGE};
-        CharSequence[] labels = {getString(R.string.filter_spam), getString(R.string.filter_flood),
-                getString(R.string.filter_challenge)};
-        boolean[] enabled = new boolean[keys.length];
-        for (int i = 0; i < keys.length; i++) enabled[i] = prefs.getBoolean(keys[i], false);
-        var counts = IcqGateway.get(this).filterCounts();
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(getString(R.string.filter_count, counts.spam(), counts.flood()))
-                .setMultiChoiceItems(labels, enabled, (dialog, index, checked) ->
-                        prefs.edit().putBoolean(keys[index], checked).apply())
-                .setPositiveButton(android.R.string.ok, null).show();
+        startActivity(new Intent(this, PreferenceSectionActivity.class)
+                .putExtra(PreferenceSectionActivity.EXTRA_SECTION, PreferenceSectionActivity.Section.FILTERS.name()));
     }
 
     private void handleMenuClick(int position) {
@@ -319,28 +307,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void showAddContactGroup() {
-        android.widget.EditText input = new android.widget.EditText(this);
-        input.setSingleLine(true);
-        input.setHint(R.string.ui_group_name);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.ui_add_group)
-                .setView(input)
-                .setPositiveButton(R.string.ui_add, (dialog, which) -> {
-                    String name = input.getText().toString();
-                    new Thread(() -> {
-                        try {
-                            IcqGateway.get(this).createContactGroup(name);
-                            runOnUiThread(() -> android.widget.Toast.makeText(this, R.string.ui_group_added,
-                                    android.widget.Toast.LENGTH_SHORT).show());
-                        } catch (java.io.IOException ex) {
-                            AppLogger.logError("ROSTER", "Could not add group", ex);
-                            runOnUiThread(() -> android.widget.Toast.makeText(this, UiErrors.describe(this, ex),
-                                    android.widget.Toast.LENGTH_LONG).show());
-                        }
-                    }, "add-contact-group").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        startActivity(new Intent(this, AddGroupActivity.class));
     }
 
     private String describeMenuAction(int action) {

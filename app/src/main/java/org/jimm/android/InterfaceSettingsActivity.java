@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.os.Bundle;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -69,7 +71,7 @@ public class InterfaceSettingsActivity extends AppCompatActivity {
             String account = androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity)
                     .getString("acc_uin", "").trim();
             if (account.isEmpty()) return;
-            new androidx.appcompat.app.AlertDialog.Builder(activity)
+            new MaterialAlertDialogBuilder(activity)
                     .setTitle(getString(R.string.account_confirm_clear_history, account))
                     .setMessage(R.string.ui_all_messages_in_this_account_s_local_chat_history_will_be_deleted_from_this)
                     .setNegativeButton(android.R.string.cancel, null)

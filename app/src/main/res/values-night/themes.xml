@@ -1,28 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.JimmAndroid" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Dark theme: dark red header & highlights -->
-        <item name="colorPrimary">#B00020</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#FFFFFF</item>
-        <item name="colorOnSecondary">#000000</item>
-        <item name="colorTertiary">#FFFFFF</item>
-        <item name="colorOnTertiary">#000000</item>
-        <item name="colorControlActivated">#B00020</item>
-        <item name="colorAccent">#FFFFFF</item>
-        <item name="colorPrimaryContainer">#FFFFFF</item>
-        <item name="colorOnPrimaryContainer">#000000</item>
-        <item name="headerColor">#8B0000</item>
-        <item name="listHighlightColor">#508B0000</item>
-        <item name="chatActionTextColor">#FFFFFF</item>
+        <item name="colorPrimary">#ADC6FF</item>
+        <item name="colorOnPrimary">#102756</item>
+        <item name="colorPrimaryContainer">#273C67</item>
+        <item name="colorOnPrimaryContainer">#E3EBFF</item>
+        <item name="colorSecondary">#B9C9E9</item>
+        <item name="colorOnSecondary">#23334E</item>
+        <item name="colorSurface">#141A26</item>
+        <item name="colorOnSurface">#E6EBF7</item>
+        <item name="colorSurfaceVariant">#242D3F</item>
+        <item name="colorOnSurfaceVariant">#B8C4DA</item>
+        <item name="colorOutline">#98A4B9</item>
+        <item name="colorOutlineVariant">#38445A</item>
+        <item name="headerColor">#1D2739</item>
+        <item name="headerContentColor">#E3ECFF</item>
+        <item name="listHighlightColor">#33ADC6FF</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="colorAccent">?attr/colorPrimary</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
         <item name="android:statusBarColor">?attr/headerColor</item>
         <item name="android:navigationBarColor">?attr/headerColor</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowTranslucentStatus">false</item>
-        <item name="android:windowTranslucentNavigation">false</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="colorSwitchThumbNormal">#FF9A9A9A</item>
         <item name="switchStyle">@style/Jimm.Switch</item>
     </style>
 

@@ -1,6 +1,7 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
@@ -35,11 +36,12 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
         setContentView(R.layout.activity_list_screen);
         title = findViewById(R.id.screenTitle);
         if (savedInstanceState != null) showingHistory = savedInstanceState.getBoolean("history");
-        android.view.View menu = findViewById(R.id.screenMenuButton);
+        android.widget.ImageButton menu = findViewById(R.id.screenMenuButton);
+        menu.setImageResource(R.drawable.ic_more_vert);
         menu.setVisibility(android.view.View.VISIBLE);
         menu.setContentDescription(getString(R.string.ui_authorization_requests_menu));
         menu.setOnClickListener(anchor -> {
-            android.widget.PopupMenu popup = new android.widget.PopupMenu(this, anchor);
+            androidx.appcompat.widget.PopupMenu popup = new androidx.appcompat.widget.PopupMenu(this, anchor);
             popup.getMenu().add(showingHistory ? getString(R.string.auth_pending_requests) : getString(R.string.auth_decision_history));
             popup.setOnMenuItemClickListener(item -> {
                 showingHistory = !showingHistory;
@@ -111,12 +113,38 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
             if (!decision.responseReason().isEmpty()) {
                 details.append("\n\n").append(getString(R.string.auth_reply_reason_label)).append("\n").append(decision.responseReason());
             }
-            new AlertDialog.Builder(this)
+            var dialog = new MaterialAlertDialogBuilder(this)
                     .setTitle(decision.uin() + " · " + (decision.granted() ? getString(R.string.auth_decision_accepted) : getString(R.string.auth_decision_declined)))
                     .setMessage(details)
-                    .setPositiveButton(android.R.string.ok, null).show();
+                    .setPositiveButton(android.R.string.ok, null);
+            if (decision.granted() && IcqGateway.hasGrantedAuthorization(this, decision.uin())) {
+                dialog.setNeutralButton(R.string.auth_revoke, (d, which) -> confirmRevoke(decision.uin()));
+            }
+            dialog.show();
         });
         showListStatus(decisions.size(), R.string.auth_empty_decisions, R.string.auth_decision_total);
+    }
+
+    private void confirmRevoke(String uin) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.auth_revoke)
+                .setMessage(getString(R.string.auth_revoke_confirm, uin))
+                .setPositiveButton(R.string.ui_remove, (dialog, which) -> new Thread(() -> {
+                    try {
+                        IcqGateway.get(this).removeMyselfFromContactList(uin,
+                                result -> showRevokeResult(result.text(this)));
+                    } catch (IOException ex) {
+                        showRevokeResult(getString(R.string.contact_remove_self_error, UiErrors.describe(this, ex)));
+                    }
+                }, "authorization-remove-self").start())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showRevokeResult(String message) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        });
     }
 
     private void showListStatus(int count, int emptyMessage, int countMessage) {
@@ -128,7 +156,7 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
     private void review(PendingAuthorization request) {
         String body = getString(R.string.auth_requested_by, request.uin());
         if (!request.reason().isEmpty()) body += "\n\n" + request.reason();
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.auth_incoming_request)
                 .setMessage(body)
                 .setPositiveButton(R.string.auth_accept, (d, w) -> respond(request, true, ""))
@@ -140,7 +168,7 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
     private void showDecline(PendingAuthorization request) {
         EditText reason = new EditText(this);
         reason.setHint(R.string.auth_reason);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.auth_decline)
                 .setView(reason)
                 .setPositiveButton(R.string.auth_send, (dialog, which) ->

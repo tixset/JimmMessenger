@@ -262,8 +262,8 @@
     <string name="connect_reconnect_now">Переподключиться сейчас</string>
     <string name="connect_login_server">Сервер входа · %1$s</string>
     <string name="connect_login_mode">Настроенный способ входа · %1$s</string>
-    <string name="connect_bos_server">Сервер BOS · %1$s</string>
-    <string name="connect_last_step">Последний этап входа · %1$s</string>
+    <string name="connect_bos_server">Сервер сеанса (BOS) · %1$s</string>
+    <string name="connect_last_step">Последний шаг подключения · %1$s</string>
     <string name="connect_announced">Службы, объявленные сервером</string>
     <string name="connect_no_services">Сервер не объявил доступные службы</string>
     <string name="transfer_offer_from">Предложение файла от %1$s</string>
@@ -299,7 +299,7 @@
     <string name="connect_state_presence_timeout">Обновление статусов контактов занимает больше времени</string>
     <string name="connect_state_authorization">Истекло время авторизации</string>
     <string name="connect_state_bos">Истекло время открытия сеанса BOS</string>
-    <string name="app_name">Jimm Android</string>
+    <string name="app_name">Jimm Messenger</string>
     <string name="auth_request">Запросить авторизацию</string>
     <string name="auth_allow_add">Разрешить добавить вас</string>
     <string name="auth_reason">Причина (необязательно)</string>

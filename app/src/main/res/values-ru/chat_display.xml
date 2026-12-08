@@ -14,5 +14,11 @@
         <item>Ромбы</item>
         <item>Терраццо</item>
         <item>Звёздное поле</item>
+        <item>Сердечки</item>
+        <item>Мишки</item>
+        <item>Кошечки</item>
+        <item>Зайчики</item>
+        <item>Космос</item>
     </string-array>
+    <string name="chat_textures_menu">Текстуры диалогов</string>
 </resources>

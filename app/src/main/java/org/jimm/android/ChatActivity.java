@@ -1,9 +1,9 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -34,6 +34,8 @@ import android.text.TextWatcher;
 import android.text.Editable;
 import androidx.preference.PreferenceManager;
 import org.jimm.android.ui.ChatMessageAdapter;
+import org.jimm.android.ui.ChatBackground;
+import org.jimm.android.ui.PixelArt;
 import org.jimm.android.ui.StatusSpriteProvider;
 import org.jimm.android.ui.UiStatusLabels;
 import org.jimm.android.ui.XStatusSpriteProvider;
@@ -72,11 +74,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             });
         }
     };
-    private final Runnable connectionChanged = () -> {
-        TextView connection = findViewById(R.id.chatConnection);
-        connection.setText(ConnectionState.phase().text(this));
-        refreshChatHeader();
-    };
+    private final Runnable connectionChanged = this::refreshChatHeader;
     private List<ChatMessage> currentMessages;
     private static final int PAGE_SIZE = 50;
     private int visibleMessages = PAGE_SIZE;
@@ -203,7 +201,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             chatInput.setText(drafts == null ? "" : drafts.getString(draftKey, ""));
             anchorId = null;
         }
-        org.jimm.android.ui.ChatBackground.apply(findViewById(R.id.chatScreen));
+        ChatBackground.apply(findViewById(R.id.chatScreen));
         ChatNotifications.showChat(this, draftOwner, contactUin);
         observingContactStatus = true;
         IcqGateway.setContactStatusDelegate(contactStatusChanged);
@@ -256,18 +254,44 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         boolean muted = ChatNotifications.isMuted(this, draftOwner, contactUin);
         showChatActions(anchor, List.of(
                 new ChatAction(getString(R.string.ui_user_details), R.drawable.ic_menu_user_profile, this::showUserDetails),
+                ChatAction.separator(),
+                new ChatAction(getString(R.string.ui_copy_uin_to_clipboard), R.drawable.ic_contact_copy, this::copyContactUin),
+                ChatAction.separator(),
                 new ChatAction(getString(R.string.ui_send_file), R.drawable.ic_send_file, this::sendFileDirect),
                 new ChatAction(getString(R.string.dialog_files), R.drawable.ic_chat_files, () ->
                         startActivity(new Intent(this, FileTransfersActivity.class)
                                 .putExtra(FileTransfersActivity.EXTRA_PEER, contactUin))),
+                new ChatAction(getString(R.string.ui_search_messages), R.drawable.ic_menu_search_user, this::searchHistory),
+                ChatAction.separator(),
                 new ChatAction(getString(muted ? R.string.chat_enable_notifications : R.string.chat_mute_notifications),
                         R.drawable.ic_notification, () -> toggleChatNotifications(muted)),
                 ChatAction.separator(),
-                new ChatAction(getString(R.string.ui_search_messages), R.drawable.ic_menu_search_user, this::searchHistory),
-                new ChatAction(getString(R.string.ui_save_dialog_as), R.drawable.ic_chat_save, this::saveDialogAs),
+                new ChatAction(getString(R.string.chat_textures_menu), R.drawable.ic_menu_settings, this::chooseChatTexture),
                 new ChatAction(getString(R.string.ui_history_retention), R.drawable.ic_chat_clock, this::chooseHistoryRetention),
+                ChatAction.separator(),
+                new ChatAction(getString(R.string.ui_save_dialog_as), R.drawable.ic_chat_save, this::saveDialogAs),
+                ChatAction.separator(),
                 new ChatAction(getString(R.string.ui_clear_dialog), R.drawable.ic_contact_delete, this::clearChat)
         ));
+    }
+
+    private void copyContactUin() {
+        copyText("uin", contactUin, R.string.contact_uin_copied);
+    }
+
+    private void chooseChatTexture() {
+        var preferences = PreferenceManager.getDefaultSharedPreferences(this);
+        String[] values = getResources().getStringArray(R.array.chat_texture_values);
+        int selected = java.util.Arrays.asList(values)
+                .indexOf(preferences.getString(ChatBackground.PREFERENCE_KEY, "none"));
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_texture)
+                .setSingleChoiceItems(R.array.chat_texture_entries, selected, (dialog, index) -> {
+                    preferences.edit().putString(ChatBackground.PREFERENCE_KEY, values[index]).apply();
+                    ChatBackground.apply(findViewById(R.id.chatScreen));
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void toggleChatNotifications(boolean muted) {
@@ -284,6 +308,8 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         popup.setAnchorView(anchor);
         popup.setDropDownGravity(Gravity.END);
         popup.setModal(true);
+        popup.setBackgroundDrawable(getDrawable(R.drawable.bg_menu_popup));
+        popup.setListSelector(getDrawable(R.drawable.list_selector));
         var metrics = getResources().getDisplayMetrics();
         popup.setContentWidth(Math.min(Math.round(272 * metrics.density),
                 metrics.widthPixels - Math.round(32 * metrics.density)));
@@ -302,7 +328,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         EditText query = new EditText(this);
         query.setSingleLine(true);
         query.setHint(R.string.ui_search_this_chat);
-        new AlertDialog.Builder(this).setTitle(R.string.ui_search_messages).setView(query)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_search_messages).setView(query)
                 .setPositiveButton(R.string.ui_search, (dialog, button) -> {
                     String text = query.getText().toString().trim();
                     if (text.isEmpty()) return;
@@ -327,10 +353,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             if (body.length() > 200) body = body.substring(0, 200) + "…";
             rows[i] = date.format(message.getTimestamp()) + "\n" + body;
         }
-        new AlertDialog.Builder(this).setTitle(R.string.ui_matching_messages_up_to_50)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_matching_messages_up_to_50)
                 .setItems(rows, (dialog, index) -> {
                     ChatMessage message = results.get(index);
-                    new AlertDialog.Builder(this).setTitle(date.format(message.getTimestamp()))
+                    new MaterialAlertDialogBuilder(this).setTitle(date.format(message.getTimestamp()))
                             .setMessage(message.getText()).setPositiveButton(R.string.ui_copy, (d, w) -> copyMessageText(message))
                             .setNegativeButton(android.R.string.cancel, null).show();
                 }).setNegativeButton(android.R.string.cancel, null).show();
@@ -343,7 +369,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 getString(R.string.history_days, 90), getString(R.string.history_days, 365)};
         int[] days = {0, 30, 90, 365};
         int selected = java.util.Arrays.binarySearch(days, state.historyRetentionDays());
-        new AlertDialog.Builder(this).setTitle(R.string.ui_history_retention_for_this_account)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_history_retention_for_this_account)
                 .setSingleChoiceItems(labels, selected, (dialog, index) -> {
                     dialog.dismiss();
                     Runnable apply = () -> new Thread(() -> {
@@ -353,7 +379,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                         });
                     }, "history-retention").start();
                     if (index == 0) apply.run();
-                    else new AlertDialog.Builder(this).setTitle(R.string.ui_delete_old_messages)
+                    else new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_delete_old_messages)
                             .setMessage(getString(R.string.chat_retention_confirm, labels[index]))
                             .setPositiveButton(R.string.ui_apply, (d, w) -> apply.run())
                             .setNegativeButton(android.R.string.cancel, null).show();
@@ -378,7 +404,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         input.setText(defaultName);
         input.setSelection(defaultName.length());
 
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_save_dialog_as)
                 .setView(input)
                 .setPositiveButton(R.string.ui_save, (d, w) -> {
@@ -427,7 +453,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void clearChat() {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_clear_chat)
                 .setMessage(R.string.ui_delete_all_messages_with_this_contact)
                 .setPositiveButton(R.string.ui_clear, (d, w) -> {
@@ -442,6 +468,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void showAuthorizationRequest() {
+        if (IcqGateway.quietAuthorizationRequests(this)) return;
         String reason = IcqGateway.pendingAuthorizationReason(this, contactUin);
         if (reason == null) {
             refreshMessages();
@@ -451,7 +478,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         if (!reason.isEmpty()) {
             message += "\n\n" + reason;
         }
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.auth_incoming_request)
                 .setMessage(message)
                 .setPositiveButton(R.string.auth_accept, (dialog, which) -> sendAuthorizationResponse(true, ""))
@@ -463,7 +490,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private void showAuthorizationDecline() {
         EditText reason = new EditText(this);
         reason.setHint(R.string.auth_reason);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.auth_decline)
                 .setView(reason)
                 .setPositiveButton(R.string.auth_send, (dialog, which) ->
@@ -515,17 +542,18 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 : StatusSpriteProvider.getIcon(this, StatusSpriteProvider.indexForStatus(presence));
         var extendedBitmap = XStatusSpriteProvider.getIconForName(this, extended);
 
-        presenceIcon.setImageBitmap(presenceBitmap);
+        PixelArt.setPixelIcon(presenceIcon, presenceBitmap, presenceIcon.getLayoutParams().width);
         presenceIcon.setContentDescription(UiStatusLabels.presence(this, presence));
         presenceIcon.setVisibility(presenceBitmap == null ? View.GONE : View.VISIBLE);
-        extendedIcon.setImageBitmap(extendedBitmap);
+        PixelArt.setPixelIcon(extendedIcon, extendedBitmap, extendedIcon.getLayoutParams().width);
         extendedIcon.setContentDescription(UiStatusLabels.extended(this, extended));
         extendedIcon.setVisibility(extendedBitmap == null ? View.GONE : View.VISIBLE);
     }
 
     private void refreshMessages() {
         refreshChatHeader();
-        boolean pending = IcqGateway.pendingAuthorizationReason(this, contactUin) != null;
+        boolean pending = !IcqGateway.quietAuthorizationRequests(this)
+                && IcqGateway.pendingAuthorizationReason(this, contactUin) != null;
         authorizationButton.setVisibility(pending ? View.VISIBLE : View.GONE);
         authorizationButton.setEnabled(pending && !sendingAuthorizationReply);
         addContactButton.setVisibility(AddRosterContact.canAdd(this, draftOwner, contactUin)
@@ -570,7 +598,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 || message.getDelivery() == ChatMessage.Delivery.UNKNOWN;
         String[] actions = retry ? new String[]{getString(R.string.label_copy_text), getString(R.string.label_delete_message), getString(R.string.ui_retry_sending)}
                 : new String[]{getString(R.string.label_copy_text), getString(R.string.label_delete_message)};
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(message.isIncoming() ? R.string.chat_incoming : R.string.chat_outgoing)
                 .setItems(actions, (d, which) -> {
                     if (which == 0) {
@@ -594,7 +622,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             }
         }, "retry-message").start();
         if (message.getDelivery() == ChatMessage.Delivery.UNKNOWN) {
-            new AlertDialog.Builder(this).setTitle(R.string.ui_retry_sending)
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_retry_sending)
                     .setMessage(R.string.ui_the_first_message_may_have_arrived_retrying_can_send_a_duplicate)
                     .setPositiveButton(R.string.ui_retry, (d, w) -> retry.run())
                     .setNegativeButton(android.R.string.cancel, null).show();
@@ -602,10 +630,14 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void copyMessageText(ChatMessage message) {
-        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        copyText("chat-message", message.getText(), R.string.ui_message_copied);
+    }
+
+    private void copyText(String label, String text, int confirmation) {
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
         if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("chat-message", message.getText()));
-            chatStatus.setText(R.string.ui_message_copied);
+            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+            chatStatus.setText(confirmation);
         }
     }
 
@@ -662,7 +694,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             return;
         }
         String[] arr = templates.toArray(new String[0]);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.ui_templates)
             .setItems(arr, (d, i) -> {
                 String current = chatInput.getText().toString();

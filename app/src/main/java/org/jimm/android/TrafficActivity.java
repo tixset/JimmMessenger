@@ -1,6 +1,8 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import androidx.appcompat.app.AlertDialog;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -121,7 +123,7 @@ public class TrafficActivity extends AppCompatActivity {
         Spinner currency = addChoice(form, R.string.traffic_currency, currencies,
                 Math.max(0, java.util.Arrays.asList(CURRENCIES).indexOf(prefs.getString(CURRENCY, "USD"))));
 
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.traffic_tariff).setView(form)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.traffic_tariff).setView(form)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.traffic_clear_tariff, (d, w) -> {
                     prefs.edit().remove(PRICE).apply();
@@ -175,7 +177,7 @@ public class TrafficActivity extends AppCompatActivity {
     }
 
     private void showResetDialog() {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_reset_traffic)
                 .setMessage(R.string.ui_reset_sent_received_counters)
                 .setPositiveButton(R.string.ui_reset, (d, w) -> {

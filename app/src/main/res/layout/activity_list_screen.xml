@@ -9,24 +9,23 @@
 
     <!-- Header row: title + optional hamburger menu button -->
     <LinearLayout
+        style="@style/Jimm.Toolbar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="?attr/headerColor">
+        android:layout_height="wrap_content">
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/screenBackButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:tint="?attr/colorOnPrimary"
+            android:tint="?attr/headerContentColor"
             app:srcCompat="@drawable/ic_arrow_back"
             android:scaleType="center"
             android:contentDescription="@string/ui_back" />
 
         <TextView
             android:id="@+id/screenTitle"
+            style="@style/Jimm.ToolbarTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -35,9 +34,6 @@
             android:paddingEnd="4dp"
             android:paddingBottom="10dp"
             android:text="@string/ui_list"
-            android:textColor="?attr/colorOnPrimary"
-            android:textSize="18sp"
-            android:textStyle="bold"
             android:ellipsize="end"
             android:maxLines="1" />
 
@@ -48,7 +44,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             app:srcCompat="@drawable/ic_menu_hamburger"
             android:contentDescription="@string/ui_main_menu"
-            android:tint="?attr/colorOnPrimary"
+            android:tint="?attr/headerContentColor"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -76,12 +72,7 @@
         android:id="@+id/screenStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/headerColor"
-        android:paddingStart="12dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp"
-        android:textColor="?attr/colorOnPrimary"
+        style="@style/Jimm.Footer"
         android:text="@string/ui_ready"
         android:textSize="13sp" />
 

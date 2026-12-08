@@ -1,9 +1,10 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.Context;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 
@@ -24,7 +25,7 @@ final class AddRosterContact {
 
     static void offer(AppCompatActivity activity, String account, String uin, Runnable refresh) {
         if (!canAdd(activity, account, uin)) return;
-        new AlertDialog.Builder(activity)
+        new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.ui_add_contact)
                 .setMessage(activity.getString(R.string.auth_add_contact_explanation, uin))
                 .setNegativeButton(android.R.string.cancel, null)

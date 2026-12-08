@@ -7,7 +7,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import android.widget.ImageButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -43,7 +43,7 @@ public class OwnProfileActivity extends AppCompatActivity {
     private static final int URL = TEXT | InputType.TYPE_TEXT_VARIATION_URI;
     private static final Field[] LANGUAGES = {Field.LANGUAGE_1, Field.LANGUAGE_2, Field.LANGUAGE_3};
 
-    private record EmailInput(LinearLayout view, EditText address, CheckBox visible) { }
+    private record EmailInput(LinearLayout view, EditText address, MaterialSwitch visible) { }
 
     private final List<EmailInput> emailInputs = new ArrayList<>();
     private LinearLayout emailRows;
@@ -328,7 +328,8 @@ public class OwnProfileActivity extends AppCompatActivity {
         addressRow.addView(remove, new LinearLayout.LayoutParams(touchSize, touchSize));
         row.addView(addressRow);
 
-        CheckBox publish = new CheckBox(this);
+        MaterialSwitch publish = new MaterialSwitch(this);
+        publish.setMinHeight(Math.round(48 * getResources().getDisplayMetrics().density));
         publish.setText(R.string.profile_publish_additional_email);
         publish.setChecked(visible);
         row.addView(publish);

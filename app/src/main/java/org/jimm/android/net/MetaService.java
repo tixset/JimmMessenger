@@ -15,7 +15,6 @@ import org.jimm.legacy.protocol.IcqProfileFields.Field;
 import org.jimm.legacy.transport.MainSession;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -41,38 +40,103 @@ final class MetaService {
     }
 
     void search(Session session, String query, SearchCallback callback) throws IOException {
-        String text = query == null ? "" : query.trim();
-        if (text.isEmpty()) {
-            callback.onComplete(java.util.Collections.emptyList(), null);
+        String text = query.trim();
+        if (!text.matches("[0-9]{1,10}")) {
+            search(session, text, new IcqGateway.SearchFilters(0, 0, 0, 0), callback);
             return;
         }
-        var pending = openSearch(session, text, false);
-        pending.onComplete((rows, error) -> callback.onComplete(rows == null ? java.util.Collections.emptyList() : rows,
-                error == null ? null : error.getMessage()));
+        openSearch(session, SEARCH_TLV_UIN, text, new IcqGateway.SearchFilters(0, 0, 0, 0), false)
+                .onComplete((rows, error) -> callback.onComplete(rows == null ? List.of() : rows,
+                        error == null ? null : error.getMessage()));
+    }
+
+    void search(Session session, String query, IcqGateway.SearchFilters filters, SearchCallback callback)
+            throws IOException {
+        String text = query.trim();
+        if (text.length() > 255) throw new IOException("Search query is too long");
+        var requests = new ArrayList<java.util.concurrent.CompletableFuture<List<SearchResult>>>();
+        boolean numericUin = text.matches("[0-9]{1,10}") && Long.parseLong(text) <= 0xFFFFFFFFL;
+        Map<Integer, String> fields = new java.util.LinkedHashMap<>();
+        if (!text.isEmpty()) {
+            if (numericUin) fields.put(SEARCH_TLV_UIN, text);
+            if (text.matches("[+0-9(). -]+") && text.replaceAll("[^0-9]", "").length() >= 3) {
+                for (int tag : new int[]{0x0276, 0x028A, 0x02C6}) fields.put(tag, text);
+            }
+            if (text.contains("@")) fields.put(0x015E, text);
+            if (!text.contains("@") && (text.contains(".") || text.contains("://"))) {
+                fields.put(0x0213, text);
+                fields.put(0x02DA, text);
+            }
+            if (!text.contains("@") && !text.matches("[+0-9(). -]+") && !text.contains("://")) {
+                for (int tag : new int[]{SEARCH_TLV_NICK, 0x0140, 0x014A}) fields.put(tag, "*" + text + "*");
+            }
+        } else {
+            fields.put(0, "");
+        }
+        if (fields.isEmpty()) fields.put(SEARCH_TLV_NICK, "*" + text + "*");
+        for (var field : fields.entrySet()) {
+            var result = new java.util.concurrent.CompletableFuture<List<SearchResult>>();
+            requests.add(result);
+            try {
+                openSearch(session, field.getKey(), field.getValue(), filters, false)
+                        .onComplete((rows, error) -> {
+                            if (error == null) result.complete(rows);
+                            else result.completeExceptionally(error);
+                        });
+            } catch (IOException error) {
+                result.completeExceptionally(error);
+            }
+        }
+        java.util.concurrent.CompletableFuture.allOf(requests.toArray(
+                java.util.concurrent.CompletableFuture[]::new)).whenComplete((ignored, error) -> {
+            Map<String, SearchResult> rows = new java.util.LinkedHashMap<>();
+            for (var request : requests) {
+                if (!request.isCompletedExceptionally()) {
+                    for (SearchResult row : request.join()) rows.putIfAbsent(row.getUin(), row);
+                }
+            }
+            callback.onComplete(new ArrayList<>(rows.values()),
+                    error == null || !rows.isEmpty() ? null : error.getCause().getMessage());
+        });
     }
 
     void bootstrap(Session session) throws IOException {
         if (!session.account().matches("[0-9]{1,10}")) return;
-        var pending = openSearch(session, session.account(), true);
+        var pending = openSearch(session, SEARCH_TLV_UIN, session.account(),
+                new IcqGateway.SearchFilters(0, 0, 0, 0), true);
         pending.onComplete((rows, error) -> {
             if (error == null && ConnectionState.isCurrent(session.attempt())) startupReady.run();
         });
     }
 
-    private SessionReplies.Pending<Search, List<SearchResult>> openSearch(Session session, String query, boolean bootstrap)
-            throws IOException {
-        if (query.length() > 255) throw new IOException("Search query is too long");
+    private SessionReplies.Pending<Search, List<SearchResult>> openSearch(Session session, int field,
+            String query, IcqGateway.SearchFilters filters, boolean bootstrap) throws IOException {
         var payload = new ByteArrayOutputStream();
-        if (query.matches("[0-9]+")) {
-            if (query.length() > 10 || Long.parseLong(query) > 0xFFFFFFFFL) throw new IOException("Invalid UIN");
-            writeWord(payload, 0x0569, false);
+        writeWord(payload, field == SEARCH_TLV_UIN && filters.isEmpty() ? 0x0569 : 0x055F, false);
+        if (field == SEARCH_TLV_UIN) {
             writeWord(payload, SEARCH_TLV_UIN, false);
             writeWord(payload, 4, false);
-            int uin = (int) Long.parseLong(query);
-            for (int i = 0; i < 4; i++) payload.write(uin >>> (8 * i));
-        } else {
-            writeWord(payload, 0x055F, true);
-            writeAsciizSearchTlv(payload, SEARCH_TLV_NICK, query);
+            long uin = Long.parseLong(query);
+            if (uin > 0xFFFFFFFFL) throw new IOException("Invalid UIN");
+            for (int i = 0; i < 4; i++) payload.write((int) (uin >>> (8 * i)));
+        } else if (field != 0) {
+            writeAsciizSearchTlv(payload, field, query);
+        }
+        if (filters.minimumAge() != 0 || filters.maximumAge() != 0) {
+            writeWord(payload, 0x0168, false);
+            writeWord(payload, 4, false);
+            writeWord(payload, filters.minimumAge(), false);
+            writeWord(payload, filters.maximumAge() == 0 ? 0xFFFF : filters.maximumAge(), false);
+        }
+        if (filters.gender() != 0) {
+            writeWord(payload, 0x017C, false);
+            writeWord(payload, 1, false);
+            payload.write(filters.gender());
+        }
+        if (filters.marital() != 0) {
+            writeWord(payload, 0x012C, false);
+            writeWord(payload, 2, false);
+            writeWord(payload, filters.marital(), false);
         }
         writeWord(payload, SEARCH_TLV_ONLY_ONLINE, false);
         writeWord(payload, 1, false);
@@ -319,7 +383,7 @@ final class MetaService {
 
     private static void writeAsciizSearchTlv(ByteArrayOutputStream out, int type, String value) {
         writeWord(out, type, false);
-        byte[] raw = value.getBytes(StandardCharsets.ISO_8859_1);
+        byte[] raw = value.getBytes(java.nio.charset.Charset.forName("windows-1251"));
         writeWord(out, raw.length + 3, false);
         writeWord(out, raw.length + 1, false);
         out.write(raw, 0, raw.length);

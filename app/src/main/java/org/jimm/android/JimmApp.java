@@ -114,13 +114,12 @@ public class JimmApp extends Application {
 
         View decor = window.getDecorView();
         int flags = decor.getSystemUiVisibility();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        }
+        boolean lightBars = androidx.core.graphics.ColorUtils.calculateLuminance(headerColor) > 0.5;
+        int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            lightFlags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         }
-        decor.setSystemUiVisibility(flags);
+        decor.setSystemUiVisibility(lightBars ? flags | lightFlags : flags & ~lightFlags);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.setStatusBarContrastEnforced(false);

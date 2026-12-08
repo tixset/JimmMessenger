@@ -1,6 +1,8 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import androidx.appcompat.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputType;
 import android.widget.ArrayAdapter;
@@ -31,7 +33,7 @@ public class IgnoreListActivity extends AppCompatActivity {
         findViewById(R.id.screenAddButton).setOnClickListener(v -> showAddDialog());
         list.setOnItemClickListener((parent, view, position, id) -> {
             String uin = (String) parent.getItemAtPosition(position);
-            new AlertDialog.Builder(this)
+            new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.ui_remove_from_ignore_list)
                     .setMessage(getString(R.string.ignore_stop, uin))
                     .setPositiveButton(R.string.ui_remove, (dialog, which) -> setIgnored(uin, false))
@@ -57,7 +59,7 @@ public class IgnoreListActivity extends AppCompatActivity {
         input.setHint(R.string.ui_uin);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_add_to_ignore_list)
                 .setView(input)
                 .setPositiveButton(R.string.ui_add, null)

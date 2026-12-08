@@ -1,8 +1,10 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import org.jimm.android.ui.UiStatusLabels;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputType;
 import android.widget.ArrayAdapter;
@@ -51,7 +53,7 @@ public class PrivateListsActivity extends AppCompatActivity {
         list.setOnItemLongClickListener((parent, view, position, id) -> {
             Row row = (Row) parent.getItemAtPosition(position);
             if (row.uin() == null) return false;
-            new AlertDialog.Builder(this)
+            new MaterialAlertDialogBuilder(this)
                     .setTitle(getString(R.string.label_remove_from_1_s, UiStatusLabels.rule(this, row.rule())))
                     .setMessage(getString(R.string.privacy_remove_uin, row.uin()))
                     .setPositiveButton(R.string.ui_remove, (dialog, which) -> editRule(row.rule(), row.uin(), false))
@@ -106,7 +108,7 @@ public class PrivateListsActivity extends AppCompatActivity {
 
     static void chooseList(AppCompatActivity activity, Consumer<Rule> onSelected) {
         Rule[] choices = Rule.values();
-        new AlertDialog.Builder(activity)
+        new MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.ui_add_to_private_list)
                 .setItems(new String[]{UiStatusLabels.rule(activity, Rule.VISIBLE), UiStatusLabels.rule(activity, Rule.INVISIBLE)},
                         (dialog, which) -> onSelected.accept(choices[which]))
@@ -118,7 +120,7 @@ public class PrivateListsActivity extends AppCompatActivity {
         uinInput.setSingleLine(true);
         uinInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         uinInput.setHint(R.string.ui_uin);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.label_add_to_1_s, UiStatusLabels.rule(this, rule)))
                 .setView(uinInput)
                 .setPositiveButton(R.string.ui_add, null)

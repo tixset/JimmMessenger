@@ -770,6 +770,17 @@ public final class IcqGateway {
         meta.search(metaSession(), query, callback);
     }
 
+    public record SearchFilters(int gender, int minimumAge, int maximumAge, int marital) {
+        public boolean isEmpty() {
+            return gender == 0 && minimumAge == 0 && maximumAge == 0 && marital == 0;
+        }
+    }
+
+    public synchronized void searchUsers(String query, SearchFilters filters, SearchCallback callback) throws IOException {
+        ensureConnected();
+        meta.search(metaSession(), query, filters, callback);
+    }
+
     public synchronized void requestUserInfo(String uin, UserInfoCallback callback) throws IOException {
         ensureConnected();
         meta.requestUserInfo(metaSession(), uin, callback);
@@ -803,6 +814,7 @@ public final class IcqGateway {
 
     public synchronized void grantFutureAuthorization(String uin, String reason) throws IOException {
         authorization.grant(uin, reason);
+        authorization.recordGrant(selfUin, uin, true);
     }
 
     public static final String REQUEST_AUTH_ON_ADD = "request_auth_on_add";
@@ -825,6 +837,13 @@ public final class IcqGateway {
             }
         }
         return new AuthorizationResponse(autoAdd, null);
+    }
+
+    public static final String QUIET_AUTHORIZATION_REQUESTS = "quiet_authorization_requests";
+
+    public static boolean quietAuthorizationRequests(Context context) {
+        return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(QUIET_AUTHORIZATION_REQUESTS, false);
     }
 
     public static List<PendingAuthorization> pendingAuthorizations(Context context) {
@@ -854,6 +873,15 @@ public final class IcqGateway {
         appContext.getSharedPreferences("own_nicknames", Context.MODE_PRIVATE).edit().remove(account).apply();
     }
 
+    public static boolean hasGrantedAuthorization(Context context, String uin) {
+        return SsiAuthorizationManager.hasGranted(context, uin);
+    }
+
+    public static boolean hasReceivedAuthorization(Context context, Contact contact) {
+        return contact.getServerItemId() > 0 ? contact.isAuthorized()
+                : SsiAuthorizationManager.hasReceivedGrant(context, contact.getUin());
+    }
+
     public static List<AuthorizationDecision> authorizationDecisions(Context context) {
         return SsiAuthorizationManager.authorizationDecisions(context);
     }
@@ -868,7 +896,11 @@ public final class IcqGateway {
         byte[] buf = new byte[1 + uinRaw.length];
         buf[0] = (byte) uinRaw.length;
         System.arraycopy(uinRaw, 0, buf, 1, uinRaw.length);
-        var ticket = new ServerCommandTracker.Ticket(0x13, roster.nextReference(), 0, null, callback);
+        String account = selfUin;
+        var ticket = new ServerCommandTracker.Ticket(0x13, roster.nextReference(), 0, null, result -> {
+            if (result == CommandResult.CONFIRMED) authorization.recordGrant(account, uin, false);
+            if (callback != null) callback.accept(result);
+        });
         sendTracked(ticket, 0x0016, buf);
     }
 

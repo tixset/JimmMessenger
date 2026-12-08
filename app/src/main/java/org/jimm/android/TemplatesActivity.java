@@ -1,6 +1,7 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -47,7 +48,7 @@ public class TemplatesActivity extends AppCompatActivity {
             if (pos < 0 || pos >= templates.size()) {
                 return true;
             }
-            new AlertDialog.Builder(this)
+            new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.ui_delete_template)
                     .setMessage(R.string.ui_delete_selected_template)
                     .setPositiveButton(R.string.ui_delete, (d, w) -> {
@@ -85,7 +86,7 @@ public class TemplatesActivity extends AppCompatActivity {
     private void showAddTemplateDialog() {
         EditText input = new EditText(this);
         input.setHint(R.string.ui_template_text);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_new_template)
                 .setView(input)
                 .setPositiveButton(R.string.ui_add, (d, w) -> {

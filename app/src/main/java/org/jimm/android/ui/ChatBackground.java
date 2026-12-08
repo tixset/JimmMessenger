@@ -18,18 +18,25 @@ import org.jimm.android.R;
 import java.util.Random;
 
 public final class ChatBackground {
+    public static final String PREFERENCE_KEY = "ui_chat_texture";
+
     private ChatBackground() { }
 
     public static void apply(View view) {
         var context = view.getContext();
         String texture = PreferenceManager.getDefaultSharedPreferences(context)
-                .getString("ui_chat_texture", "none");
+                .getString(PREFERENCE_KEY, "none");
         if ("none".equals(texture)) {
             view.setBackgroundResource(R.drawable.bg_chat_screen);
             return;
         }
         float density = context.getResources().getDisplayMetrics().density;
         int tileSize = Math.max(12, Math.round(48 * density));
+        boolean illustrated = switch (texture) {
+            case "hearts", "bears", "cats", "rabbits", "space" -> true;
+            default -> false;
+        };
+        if (illustrated) tileSize *= 2;
         Bitmap tile = Bitmap.createBitmap(tileSize, tileSize, Bitmap.Config.ARGB_8888);
         var canvas = new Canvas(tile);
         canvas.scale(tileSize / 48f, tileSize / 48f);
@@ -128,6 +135,7 @@ public final class ChatBackground {
                     }
                 }
             }
+            case "hearts", "bears", "cats", "rabbits", "space" -> drawMotifs(canvas, paint, texture);
             default -> {
                 view.setBackgroundResource(R.drawable.bg_chat_screen);
                 return;
@@ -138,5 +146,72 @@ public final class ChatBackground {
         view.setBackground(new LayerDrawable(new android.graphics.drawable.Drawable[]{
                 AppCompatResources.getDrawable(context, R.drawable.bg_chat_screen), pattern
         }));
+    }
+
+    private static void drawMotifs(Canvas canvas, Paint paint, String texture) {
+        paint.setColor(Color.argb(120, 105, 135, 174));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(0.65f);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        canvas.save();
+        canvas.translate(13, 14);
+        canvas.rotate(-16);
+        drawMotif(canvas, paint, texture);
+        canvas.restore();
+        canvas.save();
+        canvas.translate(35, 34);
+        canvas.rotate(18);
+        drawMotif(canvas, paint, texture);
+        canvas.restore();
+        canvas.drawCircle(35, 10, 0.9f, paint);
+        canvas.drawCircle(12, 38, 0.9f, paint);
+        canvas.drawLine(23, 24, 27, 24, paint);
+        canvas.drawLine(25, 22, 25, 26, paint);
+    }
+
+    private static void drawMotif(Canvas canvas, Paint paint, String texture) {
+        switch (texture) {
+            case "hearts" -> {
+                Path heart = new Path();
+                heart.moveTo(0, 6);
+                heart.cubicTo(-17, -5, -4, -11, 0, -4);
+                heart.cubicTo(4, -11, 17, -5, 0, 6);
+                heart.close();
+                canvas.drawPath(heart, paint);
+            }
+            case "space" -> {
+                canvas.drawCircle(0, 0, 5, paint);
+                canvas.drawOval(-9, -2, 9, 2, paint);
+            }
+            default -> {
+                switch (texture) {
+                    case "bears" -> {
+                        canvas.drawArc(-8, -8, -2, -2, 144, 216, false, paint);
+                        canvas.drawArc(2, -8, 8, -2, 180, 216, false, paint);
+                    }
+                    case "rabbits" -> {
+                        canvas.drawOval(-5, -12, -1, -3, paint);
+                        canvas.drawOval(1, -12, 5, -3, paint);
+                    }
+                    case "cats" -> {
+                        Path ears = new Path();
+                        ears.moveTo(-6, -2);
+                        ears.lineTo(-6, -8);
+                        ears.lineTo(-2, -4);
+                        ears.moveTo(2, -4);
+                        ears.lineTo(6, -8);
+                        ears.lineTo(6, -2);
+                        canvas.drawPath(ears, paint);
+                        canvas.drawLine(-9, 1, -5, 2, paint);
+                        canvas.drawLine(5, 2, 9, 1, paint);
+                    }
+                }
+                canvas.drawOval(-7, -4, 7, 6, paint);
+                canvas.drawCircle(-2.5f, 0, 0.4f, paint);
+                canvas.drawCircle(2.5f, 0, 0.4f, paint);
+                canvas.drawArc(-2, 0.5f, 2, 3.5f, 25, 130, false, paint);
+            }
+        }
     }
 }

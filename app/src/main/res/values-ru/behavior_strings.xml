@@ -51,4 +51,24 @@
     <string name="summary_presence_sound">Проигрывать звук при входе и выходе контактов из сети.</string>
     <string name="summary_notif_enabled">Показывать уведомления о сообщениях в шторке Android.</string>
     <string name="register_not_saved">Сервер выдал UIN %1$s. Сохранить его в списке аккаунтов не удалось.</string>
+    <string name="search_query_hint">UIN, имя, телефон, сайт или почта</string>
+    <string name="search_any">Любой</string>
+    <string name="search_age_from">Возраст от</string>
+    <string name="search_age_to">Возраст до</string>
+    <string name="search_marital">Семейное положение</string>
+    <string name="search_age_invalid">Укажите возраст от 1 до 150 лет. Нижняя граница не должна быть выше верхней.</string>
+    <string name="search_enter_query_or_filter">Введите запрос или выберите фильтр.</string>
+    <string name="connection_phase_value">Состояние: %1$s</string>
+    <string name="connection_issue_value">Проблема подключения: %1$s</string>
+    <string name="connection_account_value">UIN аккаунта: %1$s</string>
+    <string name="connection_not_configured">Не настроен</string>
+    <string name="connection_proxy_value">Настройка прокси: %1$s</string>
+    <string name="connection_direct">Прямое соединение</string>
+    <string name="connection_mode_md5">MD5 с запросом ключа</string>
+    <string name="connection_mode_legacy">Классический вход ICQ</string>
+    <string name="group_name_required">Введите название группы</string>
+    <string name="auth_quiet_requests">Тихий приём запросов</string>
+    <string name="auth_quiet_requests_summary">Показывать входящие запросы только на странице «Запросы авторизации».</string>
+    <string name="auth_revoke">Отозвать авторизацию</string>
+    <string name="auth_revoke_confirm">Отправить серверу запрос на удаление вас из списка контактов %1$s? Исходное решение сохранится в истории.</string>
 </resources>

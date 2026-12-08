@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Jimm Android</string>
+    <string name="app_name">Jimm Messenger</string>
     <string name="auth_request">Request authorization</string>
     <string name="auth_allow_add">Allow adding you</string>
     <string name="auth_reason">Reason (optional)</string>

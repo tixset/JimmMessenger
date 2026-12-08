@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -205,7 +207,7 @@ public class LogsActivity extends AppCompatActivity {
     private void chooseReportPeriod() {
         String[] periods = {getString(R.string.logs_last_15_minutes), getString(R.string.logs_last_hour), getString(R.string.logs_current_session)};
         long[] durations = {900_000L, 3_600_000L};
-        new android.app.AlertDialog.Builder(this).setTitle(R.string.ui_diagnostic_report_period)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_diagnostic_report_period)
                 .setItems(periods, (dialog, index) -> previewReport(DiagnosticReport.create(
                         index < durations.length ? System.currentTimeMillis() - durations[index] : 0)))
                 .setNegativeButton(android.R.string.cancel, null).show();
@@ -218,7 +220,7 @@ public class LogsActivity extends AppCompatActivity {
         text.setText(report);
         text.setTextIsSelectable(true);
         scroll.addView(text);
-        new android.app.AlertDialog.Builder(this).setTitle(R.string.ui_diagnostic_report_preview).setView(scroll)
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_diagnostic_report_preview).setView(scroll)
                 .setPositiveButton(R.string.ui_save_2, (d, w) -> {
                     pendingReport = report;
                     reportDestination.launch("jimm-diagnostics.txt");

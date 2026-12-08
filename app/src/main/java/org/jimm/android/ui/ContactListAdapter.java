@@ -167,7 +167,7 @@ public class ContactListAdapter extends BaseAdapter {
         bindStatus(icon, contact);
         Bitmap xStatusIcon = XStatusSpriteProvider.getIconForName(context, contact.xStatus());
         if (xStatusIcon != null) {
-            xStatus.setImageBitmap(xStatusIcon);
+            PixelArt.setPixelIcon(xStatus, xStatusIcon, xStatus.getLayoutParams().width);
             xStatus.setContentDescription(context.getString(R.string.contact_xstatus_description, UiStatusLabels.extended(context, contact.xStatus())));
             xStatus.setVisibility(View.VISIBLE);
         }

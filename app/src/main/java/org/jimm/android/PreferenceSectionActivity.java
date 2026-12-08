@@ -1,5 +1,7 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.os.Bundle;
 import android.widget.TextView;
 
@@ -52,6 +54,8 @@ public final class PreferenceSectionActivity extends AppCompatActivity {
             PreferenceScreen screen = getPreferenceManager().createPreferenceScreen(requireContext());
             switch (section) {
                 case AUTHORIZATION -> {
+                    addToggle(screen, IcqGateway.QUIET_AUTHORIZATION_REQUESTS,
+                            R.string.auth_quiet_requests, R.string.auth_quiet_requests_summary, false);
                     addToggle(screen, IcqGateway.REQUEST_AUTH_ON_ADD,
                             R.string.request_auth_on_add, R.string.request_auth_on_add_summary, true);
                     addToggle(screen, IcqGateway.ADD_CONTACT_ON_ACCEPT,
@@ -126,7 +130,7 @@ public final class PreferenceSectionActivity extends AppCompatActivity {
             folder.setTitle(R.string.file_folder);
             folder.setSummary(R.string.file_folder_summary);
             folder.setOnPreferenceClickListener(pref -> {
-                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                new MaterialAlertDialogBuilder(requireContext())
                         .setTitle(R.string.file_folder)
                         .setNegativeButton(android.R.string.cancel, null)
                         .setNeutralButton(R.string.file_folder_default,

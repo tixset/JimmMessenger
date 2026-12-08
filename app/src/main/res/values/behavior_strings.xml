@@ -51,4 +51,24 @@
     <string name="summary_presence_sound">Play a sound when contacts sign in or out.</string>
     <string name="summary_notif_enabled">Show incoming message alerts in the Android notification shade.</string>
     <string name="register_not_saved">The server assigned UIN %1$s. It could not be saved in Accounts.</string>
+    <string name="search_query_hint">UIN, name, phone, website, or email</string>
+    <string name="search_any">Any</string>
+    <string name="search_age_from">Age from</string>
+    <string name="search_age_to">Age to</string>
+    <string name="search_marital">Marital status</string>
+    <string name="search_age_invalid">Enter ages from 1 to 150 in ascending order.</string>
+    <string name="search_enter_query_or_filter">Enter a search term or select a filter.</string>
+    <string name="connection_phase_value">Connection state: %1$s</string>
+    <string name="connection_issue_value">Connection issue: %1$s</string>
+    <string name="connection_account_value">Account UIN: %1$s</string>
+    <string name="connection_not_configured">Not configured</string>
+    <string name="connection_proxy_value">Proxy setting: %1$s</string>
+    <string name="connection_direct">Direct connection</string>
+    <string name="connection_mode_md5">MD5 challenge–response</string>
+    <string name="connection_mode_legacy">Legacy ICQ login</string>
+    <string name="group_name_required">Enter a group name</string>
+    <string name="auth_quiet_requests">Quiet authorization requests</string>
+    <string name="auth_quiet_requests_summary">Show incoming requests only on the Authorization requests screen.</string>
+    <string name="auth_revoke">Revoke authorization</string>
+    <string name="auth_revoke_confirm">Ask the server to remove you from %1$s’s contact list. The original decision stays in your history.</string>
 </resources>

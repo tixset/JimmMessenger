@@ -1,20 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.JimmAndroid" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Light theme: light blue header & highlights -->
-        <item name="colorPrimary">#42A5F5</item>
-        <item name="colorOnPrimary">#000000</item>
-        <item name="colorControlActivated">#42A5F5</item>
-        <item name="headerColor">#42A5F5</item>
-        <item name="listHighlightColor">#4042A5F5</item>
-        <item name="chatActionTextColor">?attr/colorPrimary</item>
+        <item name="colorPrimary">#2856C4</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#DBE5FF</item>
+        <item name="colorOnPrimaryContainer">#142E6C</item>
+        <item name="colorSecondary">#4C5F80</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSurface">#FCFCFF</item>
+        <item name="colorOnSurface">#191E2C</item>
+        <item name="colorSurfaceVariant">#EBEFF8</item>
+        <item name="colorOnSurfaceVariant">#49556C</item>
+        <item name="colorOutline">#6A768A</item>
+        <item name="colorOutlineVariant">#D8DFEC</item>
+        <item name="headerColor">#EEF3FF</item>
+        <item name="headerContentColor">#1B2A48</item>
+        <item name="listHighlightColor">#242856C4</item>
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="colorAccent">?attr/colorPrimary</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
         <item name="android:statusBarColor">?attr/headerColor</item>
         <item name="android:navigationBarColor">?attr/headerColor</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowTranslucentStatus">false</item>
-        <item name="android:windowTranslucentNavigation">false</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="switchStyle">@style/Jimm.Switch</item>
     </style>
 

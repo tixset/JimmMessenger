@@ -234,7 +234,7 @@ final class ContactPresence {
         if (!statusTextAdvertised && xStatus.equals(contact.getXStatus())) {
             xStatusText = contact.getXStatusText();
         }
-        setContactStatus(uin, status, xStatus, xStatusText, true);
+        setContactStatus(uin, status, xStatus, xStatusText, contact.isAuthorized());
         if (hadOfflineStatus && !"Offline".equalsIgnoreCase(status) && !st.isIgnored(uin)) {
             EventSounds.presence(appContext, true);
         }

@@ -1,6 +1,8 @@
 package org.jimm.android;
 
-import android.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import androidx.appcompat.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.InputType;
@@ -135,7 +137,7 @@ public class AccountsActivity extends AppCompatActivity {
         private void selectAccount() {
             List<String> accounts = AccountStore.accounts(prefs);
             String current = prefs.getString("acc_uin", "").trim();
-            new AlertDialog.Builder(requireContext())
+            new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.ui_active_accounts)
                     .setSingleChoiceItems(accounts.toArray(new String[0]), accounts.indexOf(current), (dialog, index) -> {
                         activate(accounts.get(index), null, dialog::dismiss);
@@ -166,7 +168,7 @@ public class AccountsActivity extends AppCompatActivity {
             EditText input = ProxySettingsDialog.field(form, getString(R.string.ui_password), "",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             input.setSaveEnabled(false);
-            AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(R.string.register_account)
+            AlertDialog dialog = new MaterialAlertDialogBuilder(activity).setTitle(R.string.register_account)
                     .setView(form).setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.register_account, null).create();
             dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -199,7 +201,7 @@ public class AccountsActivity extends AppCompatActivity {
                         action.setSummary(R.string.register_summary);
                         updateSummaries();
                         if (assigned == null) showError(getString(R.string.register_failed));
-                        else new AlertDialog.Builder(activity).setTitle(R.string.register_account)
+                        else new MaterialAlertDialogBuilder(activity).setTitle(R.string.register_account)
                                 .setMessage(getString(stored ? R.string.register_success : R.string.register_not_saved, assigned))
                                 .setPositiveButton(android.R.string.ok, null).show();
                     });
@@ -217,7 +219,7 @@ public class AccountsActivity extends AppCompatActivity {
             EditText uin = ProxySettingsDialog.field(form, getString(R.string.ui_uin), "", InputType.TYPE_CLASS_NUMBER);
             EditText password = ProxySettingsDialog.field(form, getString(R.string.ui_password), "",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            AlertDialog dialog = new AlertDialog.Builder(requireContext())
+            AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.ui_add_account)
                     .setView(form)
                     .setPositiveButton(R.string.ui_add, null)
@@ -246,7 +248,7 @@ public class AccountsActivity extends AppCompatActivity {
                         var history = summary.history();
                         String preview = getString(R.string.account_preview, history.messages(), summary.drafts(),
                                 summary.authorization(), history.contacts(), history.groups());
-                        new AlertDialog.Builder(activity).setTitle(getString(R.string.account_confirm_clear, account))
+                        new MaterialAlertDialogBuilder(activity).setTitle(getString(R.string.account_confirm_clear, account))
                                 .setMessage(preview).setNegativeButton(android.R.string.cancel, null)
                                 .setPositiveButton(R.string.ui_clear_local_data, (dialog, button) ->
                                         changeAccount(() -> AccountStore.clearLocalData(activity, prefs, account),
@@ -265,7 +267,7 @@ public class AccountsActivity extends AppCompatActivity {
         private void showDeleteAccount() {
             String uin = prefs.getString("acc_uin", "").trim();
             if (uin.isEmpty() || switching) return;
-            new AlertDialog.Builder(requireContext())
+            new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(getString(R.string.account_confirm_delete, uin))
                     .setMessage(R.string.ui_remove_this_account_and_its_saved_connection_settings_from_jimm)
                     .setPositiveButton(R.string.ui_delete, (dialog, which) -> {

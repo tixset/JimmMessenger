@@ -19,8 +19,8 @@
     <string name="connect_reconnect_now">Reconnect now</string>
     <string name="connect_login_server">Login server · %1$s</string>
     <string name="connect_login_mode">Configured login mode · %1$s</string>
-    <string name="connect_bos_server">BOS server · %1$s</string>
-    <string name="connect_last_step">Last sign-in step · %1$s</string>
+    <string name="connect_bos_server">Session server (BOS) · %1$s</string>
+    <string name="connect_last_step">Last connection step · %1$s</string>
     <string name="connect_announced">Services advertised by the server</string>
     <string name="connect_no_services">The server did not announce its services</string>
     <string name="transfer_offer_from">File offer from %1$s</string>

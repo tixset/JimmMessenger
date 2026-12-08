@@ -1,8 +1,11 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.os.Bundle;
-import android.app.AlertDialog;
 import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -74,14 +77,23 @@ public class SearchActivity extends AppCompatActivity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         EditText input = new EditText(this);
-        input.setHint(R.string.ui_uin_or_nickname);
+        input.setHint(R.string.search_query_hint);
+        input.setSingleLine(true);
+        header.addView(input);
+        Spinner gender = addFilter(header, R.string.label_gender,
+                R.string.search_any, R.string.label_female, R.string.label_male);
+        LinearLayout ages = new LinearLayout(this);
+        EditText minimumAge = ageField(ages, R.string.search_age_from);
+        EditText maximumAge = ageField(ages, R.string.search_age_to);
+        header.addView(ages);
+        int[] maritalCodes = {0, 10, 11, 12, 20, 30, 31, 40};
+        Spinner marital = addFilter(header, R.string.search_marital,
+                R.string.search_any, R.string.label_single, R.string.label_in_a_long_term_relationship,
+                R.string.label_engaged, R.string.label_married, R.string.label_divorced,
+                R.string.label_separated, R.string.label_widowed);
         Button search = new Button(this);
         search.setText(R.string.ui_search);
-        Button addByUin = new Button(this);
-        addByUin.setText(R.string.ui_add_by_entered_uin);
-        header.addView(input);
         header.addView(search);
-        header.addView(addByUin);
         list.addHeaderView(header, null, false);
 
         currentResults.add(buildMessageRow(getString(R.string.ui_no_results)));
@@ -113,11 +125,19 @@ public class SearchActivity extends AppCompatActivity {
 
         search.setOnClickListener(v -> {
             String q = input.getText().toString().trim();
-            if (q.isEmpty()) {
+            int from = readAge(minimumAge);
+            int to = readAge(maximumAge);
+            if (from < 0 || to < 0 || (to > 0 && from > to)) {
+                status.setText(R.string.search_age_invalid);
+                return;
+            }
+            var filters = new IcqGateway.SearchFilters(gender.getSelectedItemPosition(), from, to,
+                    maritalCodes[marital.getSelectedItemPosition()]);
+            if (q.isEmpty() && filters.isEmpty()) {
                 currentResults = new ArrayList<>();
                 currentResults.add(buildMessageRow(getString(R.string.ui_no_results)));
                 applyResults(list);
-                status.setText(R.string.ui_enter_uin_or_nickname);
+                status.setText(R.string.search_enter_query_or_filter);
                 return;
             }
 
@@ -130,15 +150,18 @@ public class SearchActivity extends AppCompatActivity {
                 return;
             }
 
+            search.setEnabled(false);
             status.setText(R.string.ui_searching_server);
             new Thread(() -> {
                 try {
-                    gateway.searchUsers(q, (results, error) -> runOnUiThread(() -> {
+                    gateway.searchUsers(q, filters, (results, error) -> runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        search.setEnabled(true);
                         List<SearchResult> mapped = new ArrayList<>();
                         if (error != null && !error.isEmpty()) {
                             String friendly = normalizeSearchError(error);
                             mapped.add(buildMessageRow(getString(R.string.search_failed, UiErrors.describe(this, friendly))));
-                            status.setText(friendly);
+                            status.setText(UiErrors.describe(this, friendly));
                         } else if (results.isEmpty()) {
                             mapped.add(buildMessageRow(getString(R.string.search_no_users)));
                             status.setText(R.string.ui_no_results);
@@ -165,48 +188,56 @@ public class SearchActivity extends AppCompatActivity {
                         applyResults(list);
                     }));
                 } catch (Exception ex) {
-                    AppLogger.logError("SEARCH", "Server search failed for '" + q + "'", ex);
+                    AppLogger.logError("SEARCH", "Server search failed", ex);
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        search.setEnabled(true);
                         String friendly = normalizeSearchError(ex.getMessage());
                         currentResults = new ArrayList<>();
                         currentResults.add(buildMessageRow(getString(R.string.search_failed, UiErrors.describe(this, friendly))));
                         applyResults(list);
-                        status.setText(friendly);
+                        status.setText(UiErrors.describe(this, friendly));
                     });
                 }
             }, "search-users").start();
         });
 
-        addByUin.setOnClickListener(v -> {
-            String uin = input.getText().toString().trim();
-            if (!uin.matches("[0-9]{3,10}")) {
-                status.setText(R.string.ui_enter_numeric_uin_3_10_digits);
-                return;
-            }
-            lookupNicknameBeforeAdding(uin);
-        });
     }
 
-    private void lookupNicknameBeforeAdding(String uin) {
-        statusView.setText(R.string.ui_looking_up_nickname);
-        new Thread(() -> {
-            try {
-                IcqGateway.get(this).requestUserInfo(uin, (profile, error) -> runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    statusView.setText("");
-                    boolean requestAuth = profile == null || !"No".equals(profile.get(
-                            org.jimm.legacy.protocol.IcqProfileFields.Field.AUTH_REQUIRED));
-                    showAddContactDialog(uin, profile == null ? null : profile.getNick(), "Offline", requestAuth);
-                }));
-            } catch (java.io.IOException ex) {
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        statusView.setText(R.string.ui_could_not_look_up_nickname);
-                        showAddContactDialog(uin, null, "Offline", true);
-                    }
-                });
-            }
-        }, "add-contact-nickname").start();
+    private Spinner addFilter(LinearLayout parent, int label, int... options) {
+        TextView title = new TextView(this);
+        title.setText(label);
+        Spinner spinner = new Spinner(this);
+        spinner.setId(View.generateViewId());
+        title.setLabelFor(spinner.getId());
+        String[] names = java.util.Arrays.stream(options).mapToObj(this::getString).toArray(String[]::new);
+        var adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setMinimumHeight(Math.round(48 * getResources().getDisplayMetrics().density));
+        parent.addView(title);
+        parent.addView(spinner);
+        return spinner;
+    }
+
+    private EditText ageField(LinearLayout parent, int hint) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
+        parent.addView(field, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        return field;
+    }
+
+    private static int readAge(EditText field) {
+        String value = field.getText().toString().trim();
+        if (value.isEmpty()) return 0;
+        try {
+            int age = Integer.parseInt(value);
+            return age >= 1 && age <= 150 ? age : -1;
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private void applyResults(ListView list) {
@@ -227,7 +258,7 @@ public class SearchActivity extends AppCompatActivity {
             actions.add(getString(R.string.ui_add));
         }
         actions.add(getString(R.string.ui_user_details));
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(selected.title)
                 .setItems(actions.toArray(new String[0]), (dialog, which) -> {
                     String action = actions.get(which);
@@ -246,7 +277,7 @@ public class SearchActivity extends AppCompatActivity {
         String defaultName = (suggestedName != null && !suggestedName.trim().isEmpty()) ? suggestedName.trim() : uin;
         nameInput.setText(defaultName);
 
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_add_contact)
                 .setView(nameInput)
                 .setPositiveButton(R.string.ui_add, (d, w) -> {

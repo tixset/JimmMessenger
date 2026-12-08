@@ -1,5 +1,7 @@
 package org.jimm.android.ui;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -18,7 +20,6 @@ import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 
 import org.jimm.android.R;
 
@@ -121,7 +122,7 @@ public final class ChatSmiles {
                 return view;
             }
         });
-        var dialog = new AlertDialog.Builder(context).setTitle(R.string.ui_smiles)
+        var dialog = new MaterialAlertDialogBuilder(context).setTitle(R.string.ui_smiles)
                 .setView(grid).setNegativeButton(android.R.string.cancel, null).create();
         grid.setOnItemClickListener((parent, view, position, id) -> {
             insert.accept(entries.get(position).token());

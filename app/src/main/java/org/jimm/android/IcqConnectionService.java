@@ -451,7 +451,7 @@ public class IcqConnectionService extends Service {
             || retryState.deadline() > 0;
 
         builder.setSmallIcon(isConnecting ? R.drawable.ic_status_connecting : R.drawable.ic_status_online)
-                .setContentTitle("Jimm ICQ")
+                .setContentTitle(getString(R.string.app_name))
                 .setContentText(notificationStatus(statusText))
                 .setOngoing(true)
                 .setContentIntent(pi)

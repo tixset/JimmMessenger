@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_enabled="false" android:color="#405A5A5A" />
-    <item android:state_checked="true" android:color="#66B00020" />
+    <item android:state_checked="true" android:color="?attr/colorPrimaryContainer" />
     <item android:color="#66707070" />
 </selector>

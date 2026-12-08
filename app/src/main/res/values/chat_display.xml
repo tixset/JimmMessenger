@@ -14,6 +14,11 @@
         <item>Diamonds</item>
         <item>Terrazzo</item>
         <item>Star field</item>
+        <item>Hearts</item>
+        <item>Teddy bears</item>
+        <item>Cats</item>
+        <item>Bunnies</item>
+        <item>Space</item>
     </string-array>
     <string-array name="chat_texture_values" translatable="false">
         <item>none</item>
@@ -26,5 +31,11 @@
         <item>diamonds</item>
         <item>terrazzo</item>
         <item>stars</item>
+        <item>hearts</item>
+        <item>bears</item>
+        <item>cats</item>
+        <item>rabbits</item>
+        <item>space</item>
     </string-array>
+    <string name="chat_textures_menu">Chat textures</string>
 </resources>

@@ -9,7 +9,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.drawable.BitmapDrawable;
+import org.jimm.android.ui.PixelArt;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Spannable;
@@ -337,7 +337,8 @@ public class UserInfoActivity extends AppCompatActivity {
     }
 
     private void appendWithIcon(SpannableStringBuilder text, String label, String value, Bitmap icon) {
-        appendWithDrawable(text, label, value, icon == null ? null : new BitmapDrawable(getResources(), icon));
+        appendWithDrawable(text, label, value, PixelArt.drawable(getResources(), icon,
+                Math.round(16 * getResources().getDisplayMetrics().density)));
     }
 
     private void appendWithDrawable(SpannableStringBuilder text, String label, String value, Drawable drawable) {

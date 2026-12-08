@@ -8,25 +8,19 @@
     android:fitsSystemWindows="true">
 
     <LinearLayout
+        style="@style/Jimm.Toolbar"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="?attr/headerColor"
-        android:paddingStart="0dp"
-        android:paddingEnd="0dp">
+        android:layout_height="wrap_content">
 
         <TextView
             android:id="@+id/menuTitle"
+            style="@style/Jimm.ToolbarTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:paddingStart="12dp"
             android:paddingEnd="8dp"
             android:text="@string/ui_menu"
-            android:textColor="?attr/colorOnPrimary"
-            android:textSize="18sp"
-            android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -35,7 +29,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:tint="?attr/colorOnPrimary"
+            android:tint="?attr/headerContentColor"
             app:srcCompat="@drawable/ic_contacts"
             android:scaleType="center"
             android:contentDescription="@string/ui_contact_list" />
@@ -55,13 +49,8 @@
         android:id="@+id/statusText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/headerColor"
-        android:paddingStart="12dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp"
+        style="@style/Jimm.Footer"
         android:text="@string/ui_ready"
-        android:textColor="?attr/colorOnPrimary"
         android:textSize="13sp" />
 
 </LinearLayout>

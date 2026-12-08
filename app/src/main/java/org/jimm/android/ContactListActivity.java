@@ -1,8 +1,10 @@
 package org.jimm.android;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import android.os.Bundle;
 import android.content.Intent;
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
@@ -95,9 +97,13 @@ public class ContactListActivity extends AppCompatActivity {
         LinearLayout headerRow = (LinearLayout) title.getParent();
         ownStatusIcon = createStatusButton(getString(R.string.ui_change_status));
         ownXStatusIcon = createStatusButton(getString(R.string.ui_extended_status));
-        int inset = Math.round(getResources().getDisplayMetrics().density);
-        ownXStatusIcon.setPadding(inset, inset, inset, inset);
-        ownXStatusIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int statusButtonWidth = Math.round(28 * getResources().getDisplayMetrics().density);
+        var statusParams = (LinearLayout.LayoutParams) ownStatusIcon.getLayoutParams();
+        statusParams.width = statusButtonWidth;
+        statusParams.setMarginEnd(0);
+        var extendedParams = (LinearLayout.LayoutParams) ownXStatusIcon.getLayoutParams();
+        extendedParams.width = statusButtonWidth;
+        extendedParams.setMarginStart(0);
         headerRow.addView(ownStatusIcon, 0);
         headerRow.addView(ownXStatusIcon, 1);
         ownStatusIcon.setOnClickListener(v -> showStatusMenu());
@@ -118,7 +124,7 @@ public class ContactListActivity extends AppCompatActivity {
         addBtn.setLayoutParams(addParams);
         addBtn.setBackground(obtainStyledAttributes(new int[]{android.R.attr.selectableItemBackgroundBorderless}).getDrawable(0));
         addBtn.setImageResource(R.drawable.ic_plus);
-        addBtn.setColorFilter(getThemeColorOnPrimary());
+        addBtn.setColorFilter(getHeaderContentColor());
         addBtn.setContentDescription(getString(R.string.ui_add_contact));
         ViewGroup parent = (ViewGroup) menuBtn.getParent();
         int menuIndex = parent.indexOfChild(menuBtn);
@@ -190,7 +196,7 @@ public class ContactListActivity extends AppCompatActivity {
 
     private ImageView addToggle(ViewGroup parent, int index, String label, String key) {
         ImageView icon = createStatusButton(label);
-        icon.setColorFilter(getThemeColorOnPrimary());
+        icon.setColorFilter(getHeaderContentColor());
         icon.setScaleType(ImageView.ScaleType.CENTER);
         icon.setOnClickListener(v -> {
             SharedPreferences prefs = preferences();
@@ -229,6 +235,7 @@ public class ContactListActivity extends AppCompatActivity {
 
     private void updateOwnStatusIcon() {
         if (ownStatusIcon == null) return;
+        int iconSize = Math.round(24 * getResources().getDisplayMetrics().density);
         AppState state = AppState.get(this);
         TextView title = findViewById(R.id.screenTitle);
         String uin = state.getCurrentUin();
@@ -244,24 +251,25 @@ public class ContactListActivity extends AppCompatActivity {
         int idx = StatusSpriteProvider.indexForStatus(state.getStatus());
         android.graphics.Bitmap bm = StatusSpriteProvider.getIcon(this, idx);
         if (bm != null) {
-            PixelArt.setPixelIcon(ownStatusIcon, bm);
+            PixelArt.setPixelIcon(ownStatusIcon, bm, iconSize);
         } else {
             ownStatusIcon.setImageResource(android.R.drawable.presence_online);
         }
         android.graphics.Bitmap extended = XStatusSpriteProvider.getIconForName(this, state.getXStatus());
         if (extended != null) {
             ownXStatusIcon.clearColorFilter();
-            ownXStatusIcon.setImageBitmap(extended);
+            PixelArt.setPixelIcon(ownXStatusIcon, extended, iconSize);
         } else {
+            ownXStatusIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             ownXStatusIcon.setImageResource(R.drawable.ic_xstatus_none);
-            ownXStatusIcon.setColorFilter(getThemeColorOnPrimary());
+            ownXStatusIcon.setColorFilter(getHeaderContentColor());
         }
         ownXStatusIcon.setContentDescription(getString(R.string.contact_change_xstatus, org.jimm.android.ui.UiStatusLabels.extended(this, state.getXStatus())));
     }
 
     private void showExtendedStatusMenu() {
         List<String> rows = java.util.Arrays.asList(XStatusSpriteProvider.getItems());
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_extended_status)
                 .setAdapter(new StatusTextListAdapter(this, rows, true), (dialog, which) ->
                         OwnXStatusDialog.select(this, rows.get(which), () -> {
@@ -274,7 +282,7 @@ public class ContactListActivity extends AppCompatActivity {
     private void showStatusMenu() {
         List<String> rows = java.util.Arrays.asList(OwnStatusMenu.ITEMS);
         StatusTextListAdapter adapter = new StatusTextListAdapter(this, rows);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_select_status)
                 .setAdapter(adapter, (d, which) -> {
                     String chosen = rows.get(which);
@@ -476,14 +484,14 @@ public class ContactListActivity extends AppCompatActivity {
         return s == null ? "" : s;
     }
 
-    private int getThemeColorOnPrimary() {
+    private int getHeaderContentColor() {
         android.util.TypedValue typedValue = new android.util.TypedValue();
-        getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnPrimary, typedValue, true);
+        getTheme().resolveAttribute(R.attr.headerContentColor, typedValue, true);
         return typedValue.data;
     }
 
     private void showGroupContextMenu(GroupRow group) {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(group.name())
                 .setItems(new String[]{getString(R.string.ui_rename_group), getString(R.string.label_delete_group)}, (dialog, which) -> {
                     if (which == 0) {
@@ -500,7 +508,7 @@ public class ContactListActivity extends AppCompatActivity {
         input.setSingleLine(true);
         input.setText(group.name());
         input.selectAll();
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.ui_rename_group)
                 .setView(input)
                 .setPositiveButton(R.string.ui_save, (dialog, which) -> {
@@ -516,7 +524,7 @@ public class ContactListActivity extends AppCompatActivity {
         AppState state = AppState.get(this);
         boolean hasMembers = state.getContacts().stream().anyMatch(
                 contact -> contact.getServerItemId() > 0 && contact.getServerGroupId() == group.groupId());
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.contact_delete_confirm, group.name()))
                 .setNegativeButton(R.string.ui_cancel, null);
         if (!hasMembers) {
