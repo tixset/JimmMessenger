@@ -20,4 +20,5 @@
     <string name="auth_granted">Authorization granted</string>
     <string name="auth_denied">Authorization declined</string>
     <string name="contact_online_count">Contacts online: %1$d / %2$d</string>
+    <string name="attachment_unavailable">Attachment unavailable</string>
 </resources>

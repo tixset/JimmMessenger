@@ -5,7 +5,7 @@ import java.util.Arrays;
 
 public enum OscarClient {
     UNKNOWN("Unknown", "Unknown"),
-    JIMM_ANDROID("Jimm for Android", "Android device"),
+    JIMM_ANDROID("Jimm Messenger", "Android device"),
     QIP_2005("QIP 2005", "Windows desktop client"),
     JIMM("Jimm", "Mobile client");
 

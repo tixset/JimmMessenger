@@ -54,7 +54,10 @@ public class ContactListActivity extends AppCompatActivity {
     private static final String SHOW_GROUPS = "ui_contact_groups";
     private ImageView offlineToggle;
     private ImageView groupsToggle;
-    private final Runnable connectionChanged = this::refreshContacts;
+    private final Runnable connectionChanged = () -> {
+        refreshContacts();
+        runOnUiThread(this::updateOwnStatusIcon);
+    };
     private ContactListAdapter contactListAdapter;
     private final Handler blinkHandler = new Handler(Looper.getMainLooper());
     private boolean blinkOn;
@@ -134,7 +137,29 @@ public class ContactListActivity extends AppCompatActivity {
         offlineToggle = addToggle(parent, menuIndex, getString(R.string.ui_hide_offline), HIDE_OFFLINE);
         groupsToggle = addToggle(parent, menuIndex + 1, getString(R.string.ui_contact_groups), SHOW_GROUPS);
         parent.addView(addBtn, menuIndex + 2);
-        addBtn.setOnClickListener(v -> startActivity(new Intent(this, SearchActivity.class)));
+        addBtn.setOnClickListener(anchor -> {
+            var popup = new androidx.appcompat.widget.PopupMenu(this, anchor);
+            popup.getMenu().add(0, R.string.ui_add_find_user, 0, R.string.ui_add_find_user)
+                    .setIcon(R.drawable.ic_menu_search_user)
+                    .setOnMenuItemClickListener(item -> {
+                        startActivity(new Intent(this, SearchActivity.class));
+                        return true;
+                    });
+            popup.getMenu().add(0, R.string.ui_add_group, 0, R.string.ui_add_group)
+                    .setIcon(R.drawable.ic_plus)
+                    .setEnabled(AppState.get(this).isConnected()).setOnMenuItemClickListener(item -> {
+                        startActivity(new Intent(this, AddGroupActivity.class));
+                        return true;
+                    });
+            popup.getMenu().add(0, R.string.group_create, 0, R.string.group_create)
+                    .setIcon(R.drawable.ic_plus)
+                    .setOnMenuItemClickListener(item -> {
+                        startActivity(new Intent(this, GroupChatActivity.class)
+                                .putExtra(GroupChatActivity.EXTRA_CREATE, true));
+                        return true;
+                    });
+            org.jimm.android.ui.PopupMenuIcons.show(popup, anchor);
+        });
 
         menuBtn.setOnClickListener(v -> {
             Intent i = new Intent(this, MainActivity.class);
@@ -251,12 +276,34 @@ public class ContactListActivity extends AppCompatActivity {
         title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0,
                 state.isBirthdayBalloonEnabled() ? R.drawable.ic_birthday_balloon : 0, 0);
         title.setContentDescription(state.isBirthdayBalloonEnabled() ? label + ", birthday balloon" : label);
-        int idx = StatusSpriteProvider.indexForStatus(state.getStatus());
-        android.graphics.Bitmap bm = StatusSpriteProvider.getIcon(this, idx);
-        if (bm != null) {
-            PixelArt.setPixelIcon(ownStatusIcon, bm, iconSize);
+        ConnectionState.Phase phase = ConnectionState.phase();
+        ownXStatusIcon.setVisibility(View.VISIBLE);
+        int idx;
+        if (phase == ConnectionState.Phase.CONNECTED) {
+            idx = StatusSpriteProvider.indexForStatus(state.getStatus());
+        } else if (phase == ConnectionState.Phase.AUTHORIZING
+                || phase == ConnectionState.Phase.OPENING_SESSION
+                || phase == ConnectionState.Phase.RETRY_SCHEDULED
+                || phase == ConnectionState.Phase.WAITING_NETWORK) {
+            android.graphics.Bitmap connecting = android.graphics.BitmapFactory.decodeResource(
+                    getResources(), R.drawable.ic_status_connecting);
+            if (connecting != null) {
+                PixelArt.setPixelIcon(ownStatusIcon, connecting, iconSize);
+                ownStatusIcon.setContentDescription(getString(R.string.connect_reconnecting));
+                idx = -1;
+            } else {
+                idx = StatusSpriteProvider.indexForStatus("Away");
+            }
         } else {
-            ownStatusIcon.setImageResource(android.R.drawable.presence_online);
+            idx = StatusSpriteProvider.indexForStatus("Offline");
+        }
+        if (idx >= 0) {
+            android.graphics.Bitmap bm = StatusSpriteProvider.getIcon(this, idx);
+            if (bm != null) {
+                PixelArt.setPixelIcon(ownStatusIcon, bm, iconSize);
+            } else {
+                ownStatusIcon.setImageResource(android.R.drawable.presence_online);
+            }
         }
         android.graphics.Bitmap extended = XStatusSpriteProvider.getIconForName(this, state.getXStatus());
         if (extended != null) {
@@ -327,14 +374,13 @@ public class ContactListActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        IcqGateway.setContactStatusDelegate(uin -> runOnUiThread(() -> {
+        IcqGateway.observeUi(this, uin -> scheduleContactRefresh(), uin -> {
             scheduleContactRefresh();
             if (uin.isEmpty()) {
                 updateOwnStatusIcon();
                 requestOwnNickname();
             }
-        }));
-        IcqGateway.setIncomingMessageDelegate(uin -> runOnUiThread(this::scheduleContactRefresh));
+        });
         ConnectionState.observe(connectionChanged);
         refreshContacts();
         updateOwnStatusIcon();
@@ -362,8 +408,7 @@ public class ContactListActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        IcqGateway.setContactStatusDelegate(null);
-        IcqGateway.setIncomingMessageDelegate(null);
+        IcqGateway.removeUiObserver(this);
         ConnectionState.remove(connectionChanged);
         blinkHandler.removeCallbacks(blinkRunnable);
         blinkHandler.removeCallbacks(refreshAfterEvent);
@@ -419,13 +464,17 @@ public class ContactListActivity extends AppCompatActivity {
                 }
                 if (filtering && members.isEmpty()) continue;
                 boolean collapsed = !filtering && prefs.getBoolean(collapseKey(group.id()), false);
-                rows.add(new GroupRow(group.id(), group.name(), collapsed, onlineCounts.getOrDefault(group.id(), 0), totals.getOrDefault(group.id(), 0)));
+                rows.add(new GroupRow(group.id(), group.name(), collapsed, onlineCounts.getOrDefault(group.id(), 0), totals.getOrDefault(group.id(), 0),
+                        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                                .getBoolean("ui_group_counters", true)));
                 if (!collapsed) rows.addAll(members);
                 visible.removeAll(members);
             }
             if (!visible.isEmpty() || (!filtering && totals.getOrDefault(0, 0) > 0)) {
                 boolean collapsed = !filtering && prefs.getBoolean(collapseKey(0), false);
-                rows.add(new GroupRow(0, getString(R.string.contact_ungrouped), collapsed, onlineCounts.getOrDefault(0, 0), totals.getOrDefault(0, 0)));
+                rows.add(new GroupRow(0, getString(R.string.contact_ungrouped), collapsed, onlineCounts.getOrDefault(0, 0), totals.getOrDefault(0, 0),
+                        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                                .getBoolean("ui_group_counters", true)));
                 if (!collapsed) rows.addAll(visible);
             }
         } else {
@@ -449,6 +498,7 @@ public class ContactListActivity extends AppCompatActivity {
                 ? (sync == ConnectionState.ContactSync.READY ? "" : sync.text(this)) : phase.text(this);
         if (filtering) count += "  ·  " + getString(R.string.contact_matches, found);
         status.setText(notice.isEmpty() ? count : count + "  ·  " + notice);
+        updateOwnStatusIcon();
     }
 
     private void applyContactSorting(AppState state, List<Contact> values) {
@@ -494,7 +544,7 @@ public class ContactListActivity extends AppCompatActivity {
     }
 
     private void showGroupContextMenu(GroupRow group) {
-        List<MenuEntry> entries = List.of(
+        List<MenuEntry> entries = java.util.Arrays.asList(
                 new MenuEntry(getString(R.string.ui_rename_group), 0, R.drawable.ic_contact_edit),
                 new MenuEntry(getString(R.string.label_delete_group), 0, R.drawable.ic_contact_delete));
         new MaterialAlertDialogBuilder(this)

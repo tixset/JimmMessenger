@@ -16,8 +16,10 @@
     <string name="ui_chat_menu">Меню чата</string>
     <string name="ui_message">Сообщение</string>
     <string name="ui_send">Отправить</string>
+    <string name="startup_screen">Стартовый экран</string>
+    <string name="account_profile_option">%1$d. UIN %2$s · %3$s</string>
     <string name="ui_main_menu">Главное меню</string>
-    <string name="ui_jimm_logo">Логотип Jimm</string>
+    <string name="ui_jimm_logo">Логотип Jimm Messenger</string>
     <string name="ui_loading">Загрузка…</string>
     <string name="ui_cancel">Отмена</string>
     <string name="ui_logs">Журнал</string>
@@ -61,8 +63,8 @@
     <string name="ui_set_your_own_server_address">Задать адрес сервера</string>
     <string name="ui_port">Порт</string>
     <string name="ui_proxy">Прокси</string>
-    <string name="ui_oscar_file_relay">Файловый ретранслятор OSCAR</string>
-    <string name="ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t">Введите адрес ретранслятора OSCAR, предоставленный администратором сервера. Используется порт 5190. Оставьте поле пустым, чтобы отключить автоматическую пересылку через ретранслятор.</string>
+    <string name="ui_oscar_file_relay">Адрес файлового ретранслятора</string>
+    <string name="ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t">Введите адрес ретранслятора OSCAR, предоставленный администратором сервера. Порт ретранслятора по умолчанию — 5190. Оставьте поле пустым, чтобы отключить автоматическую пересылку через ретранслятор.</string>
     <string name="ui_connection">Соединение</string>
     <string name="ui_auto_connect">Автоподключение</string>
     <string name="ui_keep_connection">Поддерживать соединение</string>
@@ -80,7 +82,7 @@
     <string name="ui_about">О программе</string>
     <string name="ui_accounts">Аккаунты</string>
     <string name="ui_clear_local_data">Очистить локальные данные</string>
-    <string name="ui_remove_this_account_and_its_saved_connection_settings_from_jimm">Удалить этот аккаунт и его сохранённые настройки подключения из Jimm?</string>
+    <string name="ui_remove_this_account_and_its_saved_connection_settings_from_jimm">Удалить этот аккаунт и его сохранённые настройки подключения из Jimm Messenger?</string>
     <string name="ui_delete">Удалить</string>
     <string name="ui_local_account_data_cleared">Локальные данные аккаунта очищены</string>
     <string name="ui_authorization_requests_menu">Меню запросов авторизации</string>
@@ -146,6 +148,13 @@
     <string name="ui_interface_settings">Настройки интерфейса</string>
     <string name="ui_all_messages_in_this_account_s_local_chat_history_will_be_deleted_from_this">Вся локальная история сообщений этого аккаунта будет удалена с устройства.</string>
     <string name="ui_clear_history">Очистить историю</string>
+    <string name="ui_logs_loading">Журнал загружается…</string>
+    <string name="ui_logs_loading_older">Загружаются более ранние записи…</string>
+    <string name="ui_logs_load_failed">Не удалось загрузить журнал</string>
+    <string name="ui_logs_copy_failed">Не удалось скопировать весь журнал. Воспользуйтесь сохранением в файл.</string>
+    <string name="ui_logs_file_saved">Журнал сохранён</string>
+    <string name="ui_logs_path_copied">Путь к файлу скопирован</string>
+    <string name="ui_logs_path_copy_failed">Не удалось скопировать путь к файлу</string>
     <string name="ui_no_logs_yet">В журнале пока нет записей</string>
     <string name="ui_diagnostic_report_period">Период диагностического отчёта</string>
     <string name="ui_diagnostic_report_preview">Просмотр диагностического отчёта</string>
@@ -209,10 +218,6 @@
     <string name="ui_user_already_in_contact_list">Пользователь уже в списке контактов</string>
     <string name="ui_display_name">Отображаемое имя</string>
     <string name="ui_adding_to_roster">Добавление в список контактов…</string>
-    <string name="ui_server_login_icq_com_5190_connection_timeout_30_sec_auto_reconnect_on">Сервер: login.icq.com:5190\nТайм-аут соединения: 30 с\nАвтопереподключение: вкл.</string>
-    <string name="ui_language_english_menu_style_classic_status_line_enabled">Язык интерфейса: английский\nСтиль меню: классический\nСтрока состояния: вкл.</string>
-    <string name="ui_message_sound_on_online_sound_on_typing_sound_off">Звук сообщений: вкл.\nЗвук входа в сеть: вкл.\nЗвук набора текста: выкл.</string>
-    <string name="ui_no_settings_available">Настройки недоступны.</string>
     <string name="ui_updating_server_privacy">Обновление приватности на сервере…</string>
     <string name="ui_server_privacy_confirmed">Сервер подтвердил режим приватности</string>
     <string name="ui_delete_template">Удалить шаблон</string>
@@ -273,7 +278,7 @@
     <string name="transfer_receiving">Приём файла</string>
     <string name="transfer_title">Передача файлов</string>
     <string name="transfer_empty">В этом сеансе передач не было</string>
-    <string name="transfer_open_chat">Открыть чат</string>
+    <string name="transfer_open_chat">Показать в чате</string>
     <string name="transfer_cancel">Отменить передачу</string>
     <string name="auth_sending_response">Отправка ответа…</string>
     <string name="auth_requests_title">Запросы авторизации</string>
@@ -286,7 +291,7 @@
     <string name="auth_missing_credentials">Требуются UIN и пароль</string>
     <string name="auth_connecting">Подключение…</string>
     <string name="connect_state_offline">Отключено</string>
-    <string name="connect_state_authorizing">Вход…</string>
+    <string name="connect_state_authorizing">Подключение…</string>
     <string name="connect_state_opening_session">Открытие сеанса…</string>
     <string name="connect_state_retry_scheduled">Ожидание переподключения</string>
     <string name="connect_state_loading">Загрузка контактов…</string>
@@ -318,4 +323,7 @@
     <string name="auth_granted">Авторизация предоставлена</string>
     <string name="auth_denied">В авторизации отказано</string>
     <string name="contact_online_count">Контакты в сети: %1$d / %2$d</string>
+
+    <string name="ui_connection_notification">Уведомление о состоянии соединения</string>
+    <string name="ui_oscar_file_relay_port">Порт файлового ретранслятора</string>
 </resources>

@@ -69,6 +69,11 @@ public class ReceiveFileActivity extends AppCompatActivity {
             return;
         }
 
+        FilePreferences.confirmMetered(this, offer.getTotalSize(), () -> receive(gateway), this::finish);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void receive(IcqGateway gateway) {
         progress = new ProgressDialog(this);
         progress.setTitle(R.string.transfer_receiving);
         progress.setMessage(offer.getFileName());

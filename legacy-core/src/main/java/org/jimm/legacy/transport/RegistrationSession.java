@@ -16,9 +16,18 @@ public final class RegistrationSession {
     private RegistrationSession() { }
 
     public static void test(String host, int port, ProxyTunnel proxy) throws IOException, ProtocolException {
-        FlapSocketTransport transport = new FlapSocketTransport(proxy);
+        test(host, port, proxy, false);
+    }
+
+    public static void test(String host, int port, ProxyTunnel proxy, boolean tls) throws IOException, ProtocolException {
+        test(host, port, proxy, tls, TIMEOUT_MS);
+    }
+
+    public static void test(String host, int port, ProxyTunnel proxy, boolean tls, int timeoutMs)
+            throws IOException, ProtocolException {
+        FlapSocketTransport transport = new FlapSocketTransport(proxy, tls);
         try {
-            connect(transport, host, port);
+            connect(transport, host, port, timeoutMs);
         } finally {
             transport.close();
         }
@@ -26,10 +35,15 @@ public final class RegistrationSession {
 
     public static String register(String host, int port, ProxyTunnel proxy, String password)
             throws IOException, ProtocolException {
+        return register(host, port, proxy, password, false);
+    }
+
+    public static String register(String host, int port, ProxyTunnel proxy, String password, boolean tls)
+            throws IOException, ProtocolException {
         if (!password.matches("[ -~]{1,8}")) throw new IllegalArgumentException("Invalid registration password");
-        FlapSocketTransport transport = new FlapSocketTransport(proxy);
+        FlapSocketTransport transport = new FlapSocketTransport(proxy, tls);
         try {
-            connect(transport, host, port);
+            connect(transport, host, port, TIMEOUT_MS);
             transport.sendPacket(new SnacPacket(AUTH, 4, 1, new byte[0], registrationPayload(password)));
             if (!(transport.readPacket() instanceof SnacPacket reply) || reply.getFamily() != AUTH
                     || reply.getCommand() != 5 || (reply.getReference() != 0 && reply.getReference() != 1)) {
@@ -38,7 +52,7 @@ public final class RegistrationSession {
             byte[] data = reply.getData();
             // The legacy registration response stores the assigned UIN after its 40-byte prefix.
             if (data.length < 44) throw new IOException("Invalid registration reply");
-            long uin = Integer.toUnsignedLong(ByteBuffer.wrap(data, 40, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+            long uin = (ByteBuffer.wrap(data, 40, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xFFFFFFFFL);
             if (uin == 0) throw new IOException("Invalid registration reply");
             return Long.toString(uin);
         } finally {
@@ -46,9 +60,9 @@ public final class RegistrationSession {
         }
     }
 
-    private static void connect(FlapSocketTransport transport, String host, int port)
+    private static void connect(FlapSocketTransport transport, String host, int port, int timeoutMs)
             throws IOException, ProtocolException {
-        transport.connect(host, port, TIMEOUT_MS);
+        transport.connect(host, port, timeoutMs);
         transport.sendPacket(new ConnectPacket());
         if (!(transport.readPacket() instanceof ConnectPacket)) throw new IOException("Expected OSCAR server greeting");
     }

@@ -30,9 +30,11 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
     public static final String EXTRA_UIN = "uin";
     public static final String EXTRA_SERVER = "server";
     public static final String EXTRA_PORT = "port";
+    private static final String EXTRA_PROFILE = "profile";
     private static final String EXTRA_AUTHORIZATION_TIMEOUT_MS = "authorization_timeout_ms";
     private static final String EXTRA_BOS_TIMEOUT_MS = "bos_timeout_ms";
     public static final String EXTRA_SECURE_LOGIN = "secure_login";
+    static final String EXTRA_RETURN_TO_STARTUP_SCREEN = "return_to_startup_screen";
     public static final String EXTRA_MIN_SHOW_MS = "min_show_ms";
 
     private TextView statusText;
@@ -47,6 +49,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
     static Intent createIntent(Context context, String uin, ConnectionSettings settings) {
         return new Intent(context, LoadingActivity.class)
                 .putExtra(EXTRA_UIN, uin)
+                .putExtra(EXTRA_PROFILE, AccountStore.profile(context))
                 .putExtra(EXTRA_SERVER, settings.server())
                 .putExtra(EXTRA_PORT, settings.port())
                 .putExtra(EXTRA_AUTHORIZATION_TIMEOUT_MS, settings.authorizationTimeoutMs())
@@ -90,6 +93,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
     }
 
     private long connectionAttempt;
+    private boolean oscarTls;
     private volatile boolean sessionOpened;
     private ConnectivityManager connectivity;
     private Network loginNetwork;
@@ -132,7 +136,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
 
         String server = getIntent().getStringExtra(EXTRA_SERVER);
         int port = getIntent().getIntExtra(EXTRA_PORT, 5190);
-        int timeoutMs = getIntent().getIntExtra(EXTRA_AUTHORIZATION_TIMEOUT_MS, 120_000);
+        int timeoutMs = getIntent().getIntExtra(EXTRA_AUTHORIZATION_TIMEOUT_MS, 10_000);
         boolean secureLogin = getIntent().getBooleanExtra(EXTRA_SECURE_LOGIN, true);
 
         if (uin == null || server == null) {
@@ -144,29 +148,42 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
         AppLogger.log("LOAD", "Start authorization: uin=" + uin + ", server=" + server + ", port=" + port + ", timeoutMs=" + timeoutMs + ", secureLogin=" + secureLogin);
         setStatus(getString(R.string.connect_opening_socket));
         String password;
+        boolean preferTls;
         try {
             var prefs = PreferenceManager.getDefaultSharedPreferences(this);
-            if (!uin.equals(prefs.getString("acc_uin", "").trim())) {
+            if (!uin.equals(prefs.getString("acc_uin", "").trim())
+                    || !AccountStore.profile(prefs).equals(getIntent().getStringExtra(EXTRA_PROFILE))) {
                 throw new IllegalArgumentException("Active account changed during login");
             }
             password = CredentialStore.password(prefs);
             if (password.isEmpty()) throw new IllegalArgumentException("Enter the account password");
             proxy = ConnectionSettings.proxy(prefs);
+            preferTls = OscarTls.preferred(prefs);
         } catch (IllegalArgumentException ex) {
             showIssue(ConnectionIssue.classify(this, ex), UiErrors.describe(this, ex));
             return;
         }
         ConnectionIssue.report(null);
         connectionAttempt = ConnectionState.begin(server + ":" + port, secureLogin);
-        LegacyIcqSession session = new LegacyIcqSession(new FlapSocketTransport(proxy));
-        action = new AuthorizationAction(session, server, port, uin, password, timeoutMs, secureLogin);
-        action.setListener(this);
+        IcqConnectionService.showNotificationIfEnabled(this);
         connectivity = getSystemService(ConnectivityManager.class);
         if (connectivity != null) {
             loginNetwork = connectivity.getActiveNetwork();
             connectivity.registerDefaultNetworkCallback(loginNetworkCallback);
         }
-        new Thread(action::execute).start();
+        long attempt = connectionAttempt;
+        new Thread(() -> {
+            boolean useTls = OscarTls.useTls(preferTls,
+                    new OscarTls.Route(new ConnectionSettings.Endpoint(server, port), proxy));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !ConnectionState.isCurrent(attempt)) return;
+                oscarTls = useTls;
+                LegacyIcqSession session = new LegacyIcqSession(new FlapSocketTransport(proxy, useTls));
+                action = new AuthorizationAction(session, server, port, uin, password, timeoutMs, secureLogin);
+                action.setListener(this);
+                new Thread(action::execute, "oscar-login").start();
+            });
+        }, "oscar-tls-check").start();
     }
 
     @Override
@@ -195,10 +212,10 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                 actionButton.setText(R.string.connect_wait);
                 actionButton.setEnabled(false);
 
-                int timeoutMs = getIntent().getIntExtra(EXTRA_BOS_TIMEOUT_MS, 120_000);
+                int timeoutMs = getIntent().getIntExtra(EXTRA_BOS_TIMEOUT_MS, 10_000);
                 new Thread(() -> {
                     try {
-                        IcqGateway.get(LoadingActivity.this).startMainSession(cookie, uin, timeoutMs, proxy, connectionAttempt);
+                        IcqGateway.get(LoadingActivity.this).startMainSession(cookie, uin, timeoutMs, proxy, connectionAttempt, oscarTls);
                         sessionOpened = true;
                         ConnectionIssue.report(null);
                         IcqConnectionService.startIfEnabled(LoadingActivity.this);
@@ -209,14 +226,17 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
                             progressBar.setIndeterminate(false);
                             progressBar.setProgress(100);
                             setStatus(getString(R.string.connect_address, cookie.getServer()));
-                            actionButton.setText(R.string.connect_opening_contacts);
+                            boolean returnToStartup = getIntent().getBooleanExtra(EXTRA_RETURN_TO_STARTUP_SCREEN, false);
+                            actionButton.setText(returnToStartup ? R.string.connect_online : R.string.connect_opening_contacts);
                             long minLeft = Math.max(0L, (startedAtMs + minShowMs) - System.currentTimeMillis());
                             long uiDelay = Math.max(1000L, minLeft);
                             statusText.postDelayed(() -> {
                                 if (isFinishing() || isDestroyed()) {
                                     return;
                                 }
-                                startActivity(new Intent(LoadingActivity.this, ContactListActivity.class));
+                                if (!returnToStartup) {
+                                    startActivity(new Intent(LoadingActivity.this, ContactListActivity.class));
+                                }
                                 finish();
                             }, uiDelay);
                         });
@@ -269,7 +289,7 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
 
     private void showError(String message) {
         if (connectionAttempt != 0) ConnectionState.invalidate(connectionAttempt);
-        AppLogger.log("LOAD", "Displaying connection error");
+        AppLogger.log("LOAD", "Displaying connection error and starting background reconnect");
         finished = true;
         progressBar.setIndeterminate(false);
         progressBar.setProgress(0);
@@ -278,6 +298,15 @@ public class LoadingActivity extends AppCompatActivity implements ActionListener
         actionButton.setEnabled(true);
         actionButton.setClickable(true);
         actionButton.bringToFront();
+        IcqConnectionService.reconnectNow(this);
+
+        statusText.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                startActivity(new Intent(this, ConnectionStatusActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                finish();
+            }
+        }, 800);
     }
 
     private void setStatus(String message) {

@@ -27,6 +27,7 @@ final class SessionReplies {
     final Channel<MetaService.PendingUserInfo, IcqGateway.UserInfo> profileReads = new Channel<>();
     final Channel<MetaService.Search, java.util.List<IcqGateway.SearchResult>> searches = new Channel<>();
     final Channel<IcqGateway.PendingXStatus, org.jimm.legacy.protocol.XtrazStatus.Response> extendedStatuses = new Channel<>();
+    final Channel<String, Long> registrationReads = new Channel<>();
     final Channel<Integer, Integer> profileWrites = new Channel<>();
     final Channel<String, Integer> rosterWrites = new Channel<>();
 
@@ -39,6 +40,7 @@ final class SessionReplies {
         rosterWrites.close();
         profileWrites.close();
         profileReads.close();
+        registrationReads.close();
         searches.close();
         extendedStatuses.close();
     }
@@ -60,6 +62,8 @@ final class SessionReplies {
         }
 
         synchronized Pending<C, R> find(long id) { return pending.get(id); }
+
+        synchronized boolean wasUsed(long id) { return used.contains(id); }
 
         synchronized Pending<C, R> matching(java.util.function.Predicate<C> condition) {
             for (var request : pending.values()) {

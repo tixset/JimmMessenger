@@ -43,13 +43,22 @@ final class UiErrors {
 
     static String describe(Context context, String detail) {
         if (detail == null || detail.trim().isEmpty()) return context.getString(R.string.connect_generic_error);
-        if (!isRussian(context)) return detail;
         int resource = resource(detail);
-        if (resource != 0) return context.getString(resource);
+        if (resource != 0 && (isRussian(context) || detail.startsWith("Group ") || detail.startsWith("Invalid "))) {
+            return context.getString(resource);
+        }
+        if (detail.startsWith("Group creation rejected (") && detail.endsWith(")")) {
+            return context.getString(R.string.group_creation_rejected,
+                    detail.substring("Group creation rejected (".length(), detail.length() - 1));
+        }
+        var rosterError = ROSTER_ERROR.matcher(detail);
+        if (rosterError.matches() && "0x000E".equalsIgnoreCase(rosterError.group(1))) {
+            return context.getString(R.string.roster_authorization_required);
+        }
+        if (!isRussian(context)) return detail;
         if (detail.startsWith("Server closed the connection")) return context.getString(R.string.connect_server_eof);
         if (detail.startsWith("Saved to ")) return context.getString(R.string.chat_export_saved, detail.substring(9));
         if (detail.startsWith("Received: ")) return context.getString(R.string.transfer_saved, detail.substring(10));
-        var rosterError = ROSTER_ERROR.matcher(detail);
         if (rosterError.matches()) return context.getString(R.string.roster_error_code, rosterError.group(1));
         var range = RANGE.matcher(detail);
         if (range.matches()) {
@@ -76,6 +85,14 @@ final class UiErrors {
     private static int resource(String detail) {
         if (detail == null) return 0;
         return switch (detail) {
+            case "The contact is offline or does not support QIP protected messages" -> R.string.chat_protected_unavailable;
+            case "Group creation is already in progress" -> R.string.group_creation_busy;
+            case "Group creation was not confirmed" -> R.string.group_create_unconfirmed;
+            case "Group chat is unavailable" -> R.string.group_unavailable;
+            case "Group renaming requires owner or administrator rights" -> R.string.group_rename_admin_only;
+            case "Group names can only be changed in group management" -> R.string.group_rename_in_management;
+            case "Group creation is not supported by this server" -> R.string.group_creation_unsupported;
+            case "Invalid UIN", "Invalid contact UIN" -> R.string.valid_uin;
             case "Active account changed during login" -> R.string.account_changed;
             case "The selected account has changed" -> R.string.account_changed;
             case "Active account has changed" -> R.string.account_changed;
@@ -94,6 +111,7 @@ final class UiErrors {
             case "Could not save proxy settings" -> R.string.proxy_save_failed;
             case "Server did not return the full profile" -> R.string.profile_partial;
             case "File rejected", "File declined" -> R.string.transfer_rejected;
+            case "Attachment cache is full" -> R.string.attachment_cache_full;
             case "File offer expired" -> R.string.transfer_expired;
             case "File received" -> R.string.transfer_received;
             case "File transfer rejected" -> R.string.transfer_rejected;
@@ -103,6 +121,9 @@ final class UiErrors {
             case "File transfer cancelled" -> R.string.transfer_cancelled;
             case "File transfer timed out" -> R.string.transfer_timed_out;
             case "Not enough storage space" -> R.string.transfer_storage_full;
+            case "File resumption failed. Ask the sender to send the file again." -> R.string.oft_resume_failed;
+            case "Recipient did not confirm the resume position" -> R.string.oft_resume_unconfirmed;
+            case "This file is already being received" -> R.string.oft_already_receiving;
             case "File transfer interrupted" -> R.string.transfer_interrupted;
             case "Reconnect failed" -> R.string.connect_retry_failed;
             case "Connection lost. Reconnect and try again." -> R.string.connect_lost;
@@ -135,7 +156,7 @@ final class UiErrors {
             case "Unable to open download" -> R.string.transfer_download_open_failed;
             case "Unable to publish download" -> R.string.transfer_download_publish_failed;
             case "Unable to remove incomplete download" -> R.string.transfer_download_remove_failed;
-            case "File checksum differs from the offer" -> R.string.transfer_bad_checksum;
+            case "File checksum differs from the offer", "Recipient reported a different OFT2 checksum" -> R.string.transfer_bad_checksum;
             case "File header differs from the accepted offer" -> R.string.transfer_bad_header;
             case "Recipient did not confirm the whole file" -> R.string.transfer_not_confirmed;
             case "Direct file transfer requires a local IPv4 address" -> R.string.transfer_needs_ipv4;

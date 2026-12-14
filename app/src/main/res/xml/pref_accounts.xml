@@ -30,6 +30,15 @@
     <Preference app:key="account_test_server" app:title="@string/test_server" app:summary="@string/test_server_summary" />
     <Preference app:key="account_proxy_settings" app:title="@string/ui_proxy_override" />
 
+    <EditTextPreference app:key="acc_file_relay" app:title="@string/account_file_relay"
+        app:defaultValue="" app:useSimpleSummaryProvider="true"
+        app:dialogMessage="@string/account_file_relay_inherit" android:inputType="textUri" />
+    <EditTextPreference app:key="acc_file_relay_port" app:title="@string/account_file_relay_port"
+        app:defaultValue="" app:useSimpleSummaryProvider="true"
+        app:dialogMessage="@string/account_file_relay_inherit" android:inputType="number" />
+    <Preference app:key="account_test_file_relay" app:title="@string/account_file_relay_check"
+        app:summary="@string/file_relay_check_summary" />
+
     <Preference app:key="clear_local_account_data" app:title="@string/ui_clear_local_account_data"
         app:summary="@string/ui_review_cached_data_and_local_history_before_deleting" />
 

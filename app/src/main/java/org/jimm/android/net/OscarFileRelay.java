@@ -9,8 +9,8 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
-final class OscarFileRelay {
-    static final int PORT = 5190;
+public final class OscarFileRelay {
+    public static final int PORT = 5190;
     private static final int VERSION = 0x044a;
     private static final int CREATE = 2, CREATED = 3, JOIN = 4, READY = 5;
 
@@ -18,11 +18,21 @@ final class OscarFileRelay {
 
     private OscarFileRelay() {}
 
+    public static void test(String host, int port, String account) throws IOException {
+        try (Socket socket = connect(host, port, new FileTransferTask((bytes, size) -> {}))) {
+            create(socket, account, new java.security.SecureRandom().nextLong());
+        }
+    }
+
     static Socket connect(String host, FileTransferTask task) throws IOException {
+        return connect(host, PORT, task);
+    }
+
+    static Socket connect(String host, int port, FileTransferTask task) throws IOException {
         Socket socket = new Socket();
         try {
             task.setSocket(socket);
-            socket.connect(new InetSocketAddress(host, PORT), 5_000);
+            socket.connect(new InetSocketAddress(host, port), 5_000);
             socket.setSoTimeout(10_000);
             return socket;
         } catch (IOException | RuntimeException ex) {
@@ -35,7 +45,7 @@ final class OscarFileRelay {
         send(socket, CREATE, account, cookie, 0);
         ByteBuffer payload = read(socket, CREATED);
         if (payload.remaining() != 6) throw new IOException("Invalid OSCAR relay allocation");
-        int pin = Short.toUnsignedInt(payload.getShort());
+        int pin = (payload.getShort() & 0xFFFF);
         byte[] raw = new byte[4];
         payload.get(raw);
         InetAddress ip = InetAddress.getByAddress(raw);
@@ -87,7 +97,7 @@ final class OscarFileRelay {
         in.readFully(payload);
         ByteBuffer data = ByteBuffer.wrap(payload);
         if (type == 1) {
-            String code = payload.length < 2 ? "" : " (" + Short.toUnsignedInt(data.getShort()) + ")";
+            String code = payload.length < 2 ? "" : " (" + (data.getShort() & 0xFFFF) + ")";
             throw new IOException("OSCAR file relay rejected the request" + code);
         }
         if (type != expected) throw new IOException("Unexpected OSCAR file relay response");

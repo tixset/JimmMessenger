@@ -22,6 +22,34 @@
             android:maxLines="1"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurface" />
+
+        <ImageView
+            android:id="@+id/conversationMutedIcon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/chat_notifications_muted"
+            android:src="@drawable/ic_notification_muted"
+            android:tint="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/conversationUnreadBadge"
+            style="@style/Jimm.UnreadBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/conversationGroupIcon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/group_chat_type"
+            android:src="@drawable/ic_contact_groups_enabled"
+            android:tint="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView

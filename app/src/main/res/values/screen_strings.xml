@@ -31,7 +31,7 @@
     <string name="transfer_receiving">Receiving file</string>
     <string name="transfer_title">File transfers</string>
     <string name="transfer_empty">No transfers this session</string>
-    <string name="transfer_open_chat">Open chat</string>
+    <string name="transfer_open_chat">Show in chat</string>
     <string name="transfer_cancel">Cancel transfer</string>
     <string name="auth_sending_response">Sending response…</string>
     <string name="auth_requests_title">Authorization requests</string>

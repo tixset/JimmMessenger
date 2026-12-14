@@ -20,7 +20,7 @@ final class DirectFileTransferReceiver {
          * {@link PendingFileOffer#cancel()} on it (or the transfer will time out in 60 s).
          */
         PendingFileOffer onFileOffer(String fromUin, String fileName, int totalSize);
-        void onFileReceived(String fromUin, String fileName, int bytesReceived);
+        void onFileReceived(PendingFileOffer offer, String fileName, int bytesReceived, android.net.Uri document);
         void onReceiveError(String error);
         void onOfferFinished(PendingFileOffer offer);
     }
@@ -171,7 +171,7 @@ final class DirectFileTransferReceiver {
                 if (offer.isCancelled() || !running) return;
                 download.publish();
                 outcome = "Saved to " + download.path();
-                listener.onFileReceived(fromUin, download.path(), written);
+                listener.onFileReceived(offer, download.path(), written, download.reference());
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

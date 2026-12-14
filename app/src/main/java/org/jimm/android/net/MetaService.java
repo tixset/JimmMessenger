@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 final class MetaService {
-    record Session(MainSession transport, SessionReplies replies, long attempt, String account) {}
+    record Session(MainSession transport, SessionReplies replies, long attempt, String account, String profileId) {}
     record PendingUserInfo(UserInfo info, UserInfoCallback callback) {}
     record Search(boolean bootstrap, List<SearchResult> rows) {}
     private static final int SEARCH_TLV_UIN = 0x0136;
@@ -46,7 +46,7 @@ final class MetaService {
             return;
         }
         openSearch(session, SEARCH_TLV_UIN, text, new IcqGateway.SearchFilters(0, 0, 0, 0), false)
-                .onComplete((rows, error) -> callback.onComplete(rows == null ? List.of() : rows,
+                .onComplete((rows, error) -> callback.onComplete(rows == null ? java.util.Collections.emptyList() : rows,
                         error == null ? null : error.getMessage()));
     }
 
@@ -88,7 +88,7 @@ final class MetaService {
             }
         }
         java.util.concurrent.CompletableFuture.allOf(requests.toArray(
-                java.util.concurrent.CompletableFuture[]::new)).whenComplete((ignored, error) -> {
+                new java.util.concurrent.CompletableFuture<?>[0])).whenComplete((ignored, error) -> {
             Map<String, SearchResult> rows = new java.util.LinkedHashMap<>();
             for (var request : requests) {
                 if (!request.isCompletedExceptionally()) {
@@ -249,14 +249,16 @@ final class MetaService {
         }
         requestUserInfo(session, session.account(), (profile, error) -> {
             if (profile != null && (error == null || profile.fields.containsKey(Field.NICK))) {
-                saveOwnNickname(profile.getUin(), profile.getNick());
+                saveOwnNickname(session.profileId(), profile.getNick());
             }
             callback.onComplete(profile, error);
         });
     }
 
     public static String cachedOwnNickname(Context context, String uin) {
-        return context.getSharedPreferences("own_nicknames", Context.MODE_PRIVATE).getString(uin, "");
+        var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        String profile = uin.equals(prefs.getString("acc_uin", "").trim()) ? org.jimm.android.AccountStore.profile(prefs) : uin;
+        return context.getSharedPreferences("own_nicknames", Context.MODE_PRIVATE).getString(profile, "");
     }
 
     private void saveOwnNickname(String uin, String nickname) {
@@ -280,7 +282,7 @@ final class MetaService {
                 return;
             }
             saved.addAll(main.keySet());
-            if (main.containsKey(Field.NICK)) saveOwnNickname(profile.getUin(), profile.getNick());
+            if (main.containsKey(Field.NICK)) saveOwnNickname(session.profileId(), profile.getNick());
         }
         if (additionalEmails == null) {
             callback.onComplete(saved, null);

@@ -45,20 +45,16 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     private static final int MENU_DISCONNECT = 4;
     private static final int MENU_CONTACT_LIST = 5;
     private static final int MENU_OPTIONS = 7;
-    private static final int MENU_TRAFFIC = 8;
-    private static final int MENU_LOGS = 9;
     private static final int MENU_ABOUT = 10;
     private static final int MENU_EXIT = 11;
-    private static final int MENU_ADD_FIND_USER = 12;
     private static final int MENU_MY_DETAILS = 13;
     private static final int MENU_CHANGE_PASSWORD = 14;
-    private static final int MENU_ADD_GROUP = 15;
-    private static final int MENU_CONNECTION_STATUS = 17;
+    private static final int MENU_DIAGNOSTICS = 17;
     private static final int MENU_FILE_TRANSFERS = 18;
     private static final int MENU_SEARCH_MESSAGES = 19;
     private static final int MENU_AUTH_REQUESTS = 16;
     private static final int MENU_CONVERSATIONS = 20;
-    private static final int MENU_BOOKMARKS = 21;
+    private static final int MENU_FIND_USERS = 22;
 
     private ListView mainMenuList;
     private TextView statusText;
@@ -87,7 +83,11 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         mainMenuList.setChoiceMode(ListView.CHOICE_MODE_NONE);
         updateStatusLine();
 
-        maybeAutoConnectOnStartup();
+        IcqConnectionService.showNotificationIfEnabled(this);
+        boolean launcherStart = savedInstanceState == null && isTaskRoot()
+                && Intent.ACTION_MAIN.equals(getIntent().getAction());
+        if (launcherStart) openStartupScreen();
+        maybeAutoConnectOnStartup(launcherStart);
         maybeRequestNotificationPermission();
     }
 
@@ -106,13 +106,12 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         super.onResume();
         menuVisible = true;
         ConnectionState.observe(connectionChanged);
-        IcqGateway.setIncomingMessageDelegate(peer -> runOnUiThread(() -> {
+        IcqGateway.observeUi(this, peer -> {
             if (menuVisible && !isFinishing() && !isDestroyed()) rebuildMenu();
-        }));
+        }, null);
         rebuildMenu();
         updateStatusLine();
         IcqGateway.authorizationRequests(this).registerOnSharedPreferenceChangeListener(authorizationChanges);
-        IcqGateway.registerFileOfferDelegate(this);
         maybeRequestNotificationPermission();
     }
 
@@ -120,15 +119,16 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
     protected void onPause() {
         menuVisible = false;
         ConnectionState.remove(connectionChanged);
-        IcqGateway.setIncomingMessageDelegate(null);
+        IcqGateway.removeUiObserver(this);
         super.onPause();
         IcqGateway.authorizationRequests(this).unregisterOnSharedPreferenceChangeListener(authorizationChanges);
-        IcqGateway.unregisterFileOfferDelegate(this);
     }
 
     @Override
-    public void onFileOffer(PendingFileOffer offer) {
-        runOnUiThread(() -> showFileOfferDialog(offer));
+    public boolean onFileOffer(PendingFileOffer offer) {
+        if (!menuVisible || isFinishing() || isDestroyed()) return false;
+        showFileOfferDialog(offer);
+        return true;
     }
 
     private void showFileOfferDialog(PendingFileOffer offer) {
@@ -182,32 +182,19 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             entries.add(new MenuEntry(getString(R.string.ui_change_password), 14, R.drawable.ic_menu_password));
             menuActions.add(MENU_CHANGE_PASSWORD);
         }
-        if (connected) {
-            addMenuSeparator(entries);
-            entries.add(new MenuEntry(getString(R.string.ui_add_find_user), 5, R.drawable.ic_menu_search_user));
-            menuActions.add(MENU_ADD_FIND_USER);
-            entries.add(new MenuEntry(getString(R.string.ui_add_group), 5, R.drawable.ic_contact_groups_enabled));
-            menuActions.add(MENU_ADD_GROUP);
-        }
         addMenuSeparator(entries);
-        entries.add(new MenuEntry(getString(R.string.ui_search_messages), 5, R.drawable.ic_menu_search_user));
+        entries.add(new MenuEntry(getString(R.string.ui_add_find_user), 5, R.drawable.ic_menu_search_user));
+        menuActions.add(MENU_FIND_USERS);
+        entries.add(new MenuEntry(getString(R.string.message_history_tools), 5, R.drawable.ic_menu_search_user));
         menuActions.add(MENU_SEARCH_MESSAGES);
-        entries.add(new MenuEntry(getString(R.string.chat_bookmarks), 0, R.drawable.ic_chat_bookmark));
-        menuActions.add(MENU_BOOKMARKS);
         addMenuSeparator(entries);
         entries.add(new MenuEntry(getString(R.string.filter_quick_title), 4, R.drawable.ic_private));
         menuActions.add(-2);
         entries.add(new MenuEntry(getString(R.string.ui_settings), 4, R.drawable.ic_menu_settings));
         menuActions.add(MENU_OPTIONS);
         addMenuSeparator(entries);
-        entries.add(new MenuEntry(getString(R.string.connection_title), 0, R.drawable.ic_menu_connect));
-        menuActions.add(MENU_CONNECTION_STATUS);
-        entries.add(new MenuEntry(getString(R.string.ui_traffic), 7, R.drawable.ic_menu_traffic));
-        menuActions.add(MENU_TRAFFIC);
-        if (AppLogger.isDebugEnabled(this)) {
-            entries.add(new MenuEntry(getString(R.string.ui_logs), 26, R.drawable.ic_menu_logs));
-            menuActions.add(MENU_LOGS);
-        }
+        entries.add(new MenuEntry(getString(R.string.diagnostics_title), 0, R.drawable.ic_menu_connect));
+        menuActions.add(MENU_DIAGNOSTICS);
         addMenuSeparator(entries);
         entries.add(new MenuEntry(getString(R.string.ui_about), 8, R.drawable.ic_menu_about));
         menuActions.add(MENU_ABOUT);
@@ -241,13 +228,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         AppLogger.log("MENU", "Main menu click: position=" + position + ", action=" + describeMenuAction(action));
         switch (action) {
             case MENU_CONNECT:
-                var retry = IcqConnectionService.retryState();
-                if (ConnectionState.phase() == ConnectionState.Phase.AUTHORIZING
-                        || ConnectionState.phase() == ConnectionState.Phase.OPENING_SESSION || retry.attempting() || retry.waitingForNetwork() || retry.deadline() > 0) {
-                    startActivity(new Intent(this, ConnectionStatusActivity.class));
-                } else {
-                    doConnect();
-                }
+                doConnect();
                 break;
             case MENU_STATUS:
                 openStatusScreen(getString(R.string.ui_change_status), OwnStatusMenu.ITEMS, OwnStatusMenu.MODE_COMBINED);
@@ -266,13 +247,6 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             case MENU_DISCONNECT:
                 IcqConnectionService.stop(this);
                 break;
-            case MENU_ADD_FIND_USER:
-                startActivity(new Intent(this, SearchActivity.class));
-                statusText.setText(R.string.ui_open_user_search);
-                break;
-            case MENU_ADD_GROUP:
-                showAddContactGroup();
-                break;
             case MENU_MY_DETAILS:
                 startActivity(new Intent(this, OwnProfileActivity.class));
                 statusText.setText(R.string.ui_open_my_profile);
@@ -282,17 +256,17 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 statusText.setText(R.string.ui_open_password_change);
                 break;
             case MENU_CONVERSATIONS:
-                openConversations(!state.getUnreadPeers().isEmpty());
+                openConversations(false);
                 break;
             case MENU_CONTACT_LIST:
                 startActivity(new Intent(this, ContactListActivity.class));
                 statusText.setText(R.string.ui_open_contact_list);
                 break;
-            case MENU_CONNECTION_STATUS:
-                startActivity(new Intent(this, ConnectionStatusActivity.class));
+            case MENU_DIAGNOSTICS:
+                startActivity(new Intent(this, DiagnosticsActivity.class));
                 break;
-            case MENU_BOOKMARKS:
-                startActivity(new Intent(this, MessageBookmarksActivity.class));
+            case MENU_FIND_USERS:
+                startActivity(new Intent(this, SearchActivity.class));
                 break;
             case MENU_SEARCH_MESSAGES:
                 startActivity(new Intent(this, MessageSearchActivity.class));
@@ -307,14 +281,6 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 startActivity(new Intent(this, OptionsActivity.class));
                 statusText.setText(R.string.ui_open_options);
                 break;
-            case MENU_TRAFFIC:
-                startActivity(new Intent(this, TrafficActivity.class));
-                statusText.setText(R.string.ui_open_traffic);
-                break;
-            case MENU_LOGS:
-                startActivity(new Intent(this, LogsActivity.class));
-                statusText.setText(R.string.ui_open_logs);
-                break;
             case MENU_ABOUT:
                 startActivity(new Intent(this, AboutActivity.class));
                 statusText.setText(R.string.ui_open_about);
@@ -325,10 +291,6 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             default:
                 break;
         }
-    }
-
-    private void showAddContactGroup() {
-        startActivity(new Intent(this, AddGroupActivity.class));
     }
 
     private void openConversations(boolean unread) {
@@ -354,8 +316,10 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 return "disconnect";
             case MENU_CONTACT_LIST:
                 return "open-contact-list";
-            case MENU_CONNECTION_STATUS:
-                return "connection-status";
+            case MENU_DIAGNOSTICS:
+                return "diagnostics";
+            case MENU_FIND_USERS:
+                return "find-users";
             case MENU_SEARCH_MESSAGES:
                 return "search-messages";
             case MENU_FILE_TRANSFERS:
@@ -364,18 +328,10 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 return "authorization-requests";
             case MENU_OPTIONS:
                 return "open-options";
-            case MENU_TRAFFIC:
-                return "open-traffic";
-            case MENU_LOGS:
-                return "open-logs";
             case MENU_ABOUT:
                 return "open-about";
             case MENU_EXIT:
                 return "exit";
-            case MENU_ADD_FIND_USER:
-                return "add-find-user";
-            case MENU_ADD_GROUP:
-                return "add-group";
             case MENU_MY_DETAILS:
                 return "my-details";
             case MENU_CHANGE_PASSWORD:
@@ -398,6 +354,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
 
         finishAffinity();
         finishAndRemoveTask();
+        AppLogger.flush();
         Process.killProcess(Process.myPid());
         System.exit(0);
     }
@@ -418,7 +375,15 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         AppLogger.log("STATE", "Status line updated: " + ConnectionState.phase().name() + ", uin=" + user + ", status=" + state.getStatus());
     }
 
-    private void maybeAutoConnectOnStartup() {
+    private void openStartupScreen() {
+        var settings = PreferenceManager.getDefaultSharedPreferences(this);
+        switch (settings.getString("ui_startup_screen", "contacts")) {
+            case "contacts" -> startActivity(new Intent(this, ContactListActivity.class));
+            case "conversations" -> openConversations(false);
+        }
+    }
+
+    private void maybeAutoConnectOnStartup(boolean returnToStartupScreen) {
         if (!JimmApp.consumeStartupAutoConnectFlag()) {
             return;
         }
@@ -443,7 +408,12 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             return;
         }
 
-        connectWithSavedSettings(prefs, uin);
+        if (!ConnectionSettings.automaticAllowed(this)) {
+            AppLogger.log("AUTH", "Automatic sign-in waiting for an unmetered network");
+            if (prefs.getBoolean("net_auto_reconnect", true)) IcqConnectionService.startIfEnabled(this);
+            return;
+        }
+        connectWithSavedSettings(prefs, uin, returnToStartupScreen);
     }
 
     private void maybeRequestNotificationPermission() {
@@ -451,7 +421,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             return;
         }
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        if (!prefs.getBoolean("notif_enabled", true)) {
+        if (!prefs.getBoolean("notif_enabled", true) && !prefs.getBoolean("net_connection_notification", true)) {
             return;
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -461,6 +431,15 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
         ActivityCompat.requestPermissions(this,
                 new String[] {Manifest.permission.POST_NOTIFICATIONS},
                 REQ_POST_NOTIFICATIONS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            IcqConnectionService.showNotificationIfEnabled(this);
+        }
     }
 
     private void doConnect() {
@@ -480,10 +459,10 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
             statusText.setText(R.string.ui_open_authorization);
             return;
         }
-        connectWithSavedSettings(prefs, uin);
+        connectWithSavedSettings(prefs, uin, false);
     }
 
-    private void connectWithSavedSettings(SharedPreferences prefs, String uin) {
+    private void connectWithSavedSettings(SharedPreferences prefs, String uin, boolean returnToStartupScreen) {
         ConnectionSettings settings;
         try {
             settings = ConnectionSettings.read(prefs);
@@ -496,6 +475,7 @@ public class MainActivity extends AppCompatActivity implements IcqGateway.FileOf
                 + ", port=" + settings.port());
         Intent intent = LoadingActivity.createIntent(this, uin, settings);
         intent.putExtra(LoadingActivity.EXTRA_MIN_SHOW_MS, 1000);
+        intent.putExtra(LoadingActivity.EXTRA_RETURN_TO_STARTUP_SCREEN, returnToStartupScreen);
         startActivity(intent);
         statusText.setText(R.string.ui_connecting);
     }

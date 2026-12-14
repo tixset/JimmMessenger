@@ -18,7 +18,9 @@ final class ServerCheck {
             String result;
             try {
                 var endpoint = ConnectionSettings.endpoint(prefs, account);
-                RegistrationSession.test(endpoint.host(), endpoint.port(), ConnectionSettings.proxy(prefs, account));
+                var proxy = ConnectionSettings.proxy(prefs, account);
+                boolean tls = OscarTls.useTls(OscarTls.preferred(prefs), new OscarTls.Route(endpoint, proxy));
+                RegistrationSession.test(endpoint.host(), endpoint.port(), proxy, tls);
                 result = activity.getString(R.string.test_server_ok, endpoint.host() + ":" + endpoint.port());
             } catch (Exception ex) {
                 org.jimm.android.logging.AppLogger.logWarn("NET", "Server availability check failed", ex);

@@ -6,7 +6,7 @@
         <item>By name</item>
         <item>By status</item>
     </string-array>
-    <string-array name="sort_values">
+    <string-array name="sort_values" translatable="false">
         <item>last_message</item>
         <item>name</item>
         <item>status</item>
@@ -16,7 +16,7 @@
         <item>Descending</item>
         <item>Ascending</item>
     </string-array>
-    <string-array name="sort_direction_values">
+    <string-array name="sort_direction_values" translatable="false">
         <item>desc</item>
         <item>asc</item>
     </string-array>
@@ -27,7 +27,7 @@
         <item>Dark</item>
         <item>Auto (system default)</item>
     </string-array>
-    <string-array name="color_scheme_values">
+    <string-array name="color_scheme_values" translatable="false">
         <item>light</item>
         <item>dark</item>
         <item>auto</item>

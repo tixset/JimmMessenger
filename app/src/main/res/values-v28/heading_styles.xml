@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Jimm.ToolbarTitle" parent="Jimm.ToolbarTitle.Base">
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+    <style name="Jimm.AccessibleHeading" parent="">
+        <item name="android:accessibilityHeading">true</item>
+    </style>
+</resources>

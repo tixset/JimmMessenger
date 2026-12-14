@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_private_message">Написать личное сообщение</string>
+    <string name="transfer_options">Действия с передачами файлов</string>
+    <string name="transfer_clear_list">Очистить список</string>
+    <string name="transfer_clear_finished_prompt">Удалить завершённые, неудачные и отменённые передачи из списка? Активные передачи и сохранённые файлы будут сохранены.</string>
+    <string name="transfer_remove_active_prompt">Отменить передачу и удалить её из списка?</string>
+    <string name="transfer_open_file">Открыть файл</string>
+    <string name="transfer_open_failed">Не удалось открыть файл. Возможно, он недоступен или для него нет подходящего приложения.</string>
+    <string name="remove_list_entry">Удалить из списка</string>
+    <string name="file_relay_check">Проверить файловый ретранслятор</string>
+    <string name="account_file_relay_check">Проверить файловый ретранслятор аккаунта</string>
+    <string name="file_relay_check_summary">Проверить, принимает ли сервер запрос ретрансляции OSCAR (ARS).</string>
+    <string name="file_relay_check_ok">Файловый ретранслятор OSCAR доступен по адресу %1$s</string>
+    <string name="file_relay_missing">Сначала укажите адрес файлового ретранслятора.</string>
+    <string name="file_relay_check_uin">Выберите аккаунт, чтобы проверить ретранслятор с его UIN.</string>
+    <string name="account_file_relay">Файловый ретранслятор аккаунта</string>
+    <string name="account_file_relay_port">Порт файлового ретранслятора аккаунта</string>
+    <string name="account_file_relay_inherit">Оставьте поле пустым, чтобы использовать значение из настроек сети.</string>
+    <string name="sound_preview">Прослушать выбранную мелодию</string>
+</resources>

@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
  * or the 60-second timeout expires.
  */
 public class PendingFileOffer {
+    static final int DECISION_TIMEOUT_MS = 60_000;
 
     public interface ProgressListener {
         void onProgress(int received, int total);
@@ -19,6 +20,7 @@ public class PendingFileOffer {
     private final String fileName;
     private final int totalSize;
     private final CountDownLatch latch = new CountDownLatch(1);
+    private final long decisionDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DECISION_TIMEOUT_MS);
 
     private volatile boolean accepted = false;
     private volatile boolean cancelled = false;
@@ -45,6 +47,11 @@ public class PendingFileOffer {
     /** Accept the incoming file transfer. */
     public synchronized boolean accept() {
         if (latch.getCount() == 0) return false;
+        if (System.nanoTime() - decisionDeadline >= 0) {
+            timedOut = true;
+            latch.countDown();
+            return false;
+        }
         accepted = true;
         latch.countDown();
         return true;
@@ -102,10 +109,13 @@ public class PendingFileOffer {
      * @return true if the user accepted and has not cancelled yet.
      */
     boolean waitForDecision() throws InterruptedException {
-        if (!latch.await(60, TimeUnit.SECONDS)) {
-            timedOut = true;
-            reject();
-            return false;
+        if (!latch.await(Math.max(0, decisionDeadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
+            synchronized (this) {
+                if (latch.getCount() != 0) {
+                    timedOut = true;
+                    latch.countDown();
+                }
+            }
         }
         return accepted && !cancelled;
     }

@@ -78,21 +78,24 @@ public class ContactMenuActivity extends AppCompatActivity {
     }
 
     private void pickFile() {
-        fileAccount = activeAccount();
+        fileAccount = AccountStore.profile(this);
         filePicker.launch(new String[]{"*/*"});
     }
 
     private void sendSelectedFile(android.net.Uri file) {
         String account = fileAccount;
         fileAccount = null;
-        if (file == null || account == null || account.isEmpty() || !account.equals(activeAccount())) return;
+        if (file == null || account == null || account.isEmpty() || !account.equals(AccountStore.profile(this))) return;
         Contact contact = AppState.get(this).findContact(uin);
         if (contact == null) {
             toast(getString(R.string.ui_contact_not_found));
             return;
         }
-        org.jimm.android.net.FileTransfers.enqueue(this, account, contact, file);
-        startActivity(new Intent(this, FileTransfersActivity.class));
+        AttachmentPreview.show(this, activeAccount(), contact, java.util.Arrays.asList(file), details -> {
+            if (!account.equals(AccountStore.profile(this))) return;
+            org.jimm.android.net.FileTransfers.enqueue(this, account, contact, file, details.get(0).name());
+            startActivity(new Intent(this, FileTransfersActivity.class));
+        });
     }
 
     private void renderMenu() {
@@ -107,10 +110,15 @@ public class ContactMenuActivity extends AppCompatActivity {
         title.setText(contact.getName());
         List<Action> actions = new ArrayList<>();
         actions.add(new Action(getString(R.string.ui_send_message), R.drawable.ic_menu_messages, this::openChat));
-        actions.add(new Action(getString(R.string.ui_send_file), R.drawable.ic_send_file,
-                this::pickFile));
+        boolean group = org.jimm.android.net.GroupChats.active(this).contains(uin);
+        if (group) {
+            actions.add(new Action(getString(R.string.group_manage), R.drawable.ic_menu_settings, () ->
+                    startActivity(GroupChatActivity.managementIntent(this, uin))));
+        } else {
+            actions.add(new Action(getString(R.string.ui_send_file), R.drawable.ic_send_file, this::pickFile));
+        }
         actions.add(new Action(MenuEntry.separator(), null));
-        actions.add(new Action(getString(R.string.ui_user_details), R.drawable.ic_menu_user_profile,
+        actions.add(new Action(getString(group ? R.string.group_info : R.string.ui_user_details), R.drawable.ic_menu_user_profile,
                 () -> startActivity(UserInfoActivity.intentFor(this, uin))));
         actions.add(new Action(getString(R.string.ui_copy_uin_to_clipboard), R.drawable.ic_contact_copy, this::copyUin));
         actions.add(new Action(MenuEntry.separator(), null));
@@ -152,7 +160,8 @@ public class ContactMenuActivity extends AppCompatActivity {
         actions.add(new Action(MenuEntry.separator(), null));
         actions.add(new Action(getString(R.string.ui_move_to_group), R.drawable.ic_contact_groups_enabled,
                 () -> showMoveContactMenu(contact)));
-        actions.add(new Action(getString(R.string.ui_rename_contact), R.drawable.ic_contact_edit, () -> showRename(contact)));
+        if (!group) actions.add(new Action(getString(R.string.ui_rename_contact), R.drawable.ic_contact_edit,
+                () -> showRename(contact)));
         actions.add(new Action(MenuEntry.separator(), null));
         actions.add(new Action(getString(R.string.ui_delete_contact), R.drawable.ic_contact_delete, () -> showDelete(contact)));
 
@@ -192,6 +201,9 @@ public class ContactMenuActivity extends AppCompatActivity {
                     String name = input.getText().toString().trim();
                     if (name.isEmpty()) return;
                     runGatewayAction(() -> {
+                        if (org.jimm.android.net.GroupChats.active(this).contains(contact.getUin())) {
+                            throw new java.io.IOException("Group names can only be changed in group management");
+                        }
                         IcqGateway gateway = IcqGateway.get(this);
                         if (gateway.isConnected()) {
                             gateway.renameContactOnServer(contact, name);
@@ -302,7 +314,7 @@ public class ContactMenuActivity extends AppCompatActivity {
                 action.run();
                 result = success;
             } catch (Exception ex) {
-                AppLogger.logError("ROSTER", failure, ex);
+                AppLogger.logError("ROSTER", "Contact operation failed for " + uin, ex);
                 result = failure + ": " + UiErrors.describe(this, ex);
             }
             String message = result;

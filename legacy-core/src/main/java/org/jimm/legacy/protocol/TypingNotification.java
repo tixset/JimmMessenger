@@ -25,14 +25,14 @@ public final class TypingNotification {
         if (payload == null || payload.length < 14) return null;
         ByteBuffer data = ByteBuffer.wrap(payload);
         data.position(10);
-        int length = Byte.toUnsignedInt(data.get());
+        int length = (data.get() & 0xFF);
         if (length == 0 || length > 10 || data.remaining() < length + 2) return null;
         byte[] peer = new byte[length];
         data.get(peer);
         for (byte digit : peer) {
             if (digit < '0' || digit > '9') return null;
         }
-        int state = Short.toUnsignedInt(data.getShort());
+        int state = (data.getShort() & 0xFFFF);
         return state <= TYPING || state == CLOSED ? new Event(new String(peer, StandardCharsets.US_ASCII), state) : null;
     }
 }

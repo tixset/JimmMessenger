@@ -84,8 +84,8 @@ record ConnectionIssue(int label, Destination destination, int serverCode) {
                 ProxySettingsDialog.show(activity, prefs, prefix, () -> {});
             }
             case SERVER -> {
-                boolean override = !prefs.getString("acc_server", "").isBlank()
-                        || !prefs.getString("acc_port", "").isBlank();
+                boolean override = !prefs.getString("acc_server", "").chars().allMatch(Character::isWhitespace)
+                        || !prefs.getString("acc_port", "").chars().allMatch(Character::isWhitespace);
                 activity.startActivity(new Intent(activity, override ? AccountsActivity.class : NetworkSettingsActivity.class));
             }
             case ACCOUNT -> activity.startActivity(new Intent(activity, AccountsActivity.class));

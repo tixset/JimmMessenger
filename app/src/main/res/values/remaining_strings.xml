@@ -41,7 +41,10 @@
     <string name="profile_add_past">Add past information</string>
     <string name="profile_past_description">Past information</string>
     <string name="profile_remove_entry">Remove entry</string>
-    <string name="profile_optional_category_code">Category code (optional)</string>
+    <string name="profile_category">Category</string>
+    <string name="profile_no_category">No category</string>
+    <string name="profile_unknown_category">Unknown category (code %1$s)</string>
+    <string name="chat_notifications_muted">Notifications muted</string>
     <string name="profile_country_unknown">Unknown country (%1$s)</string>
     <string name="profile_valid_email">Enter a valid email address</string>
     <string name="birthday_enabled">Birthday balloon enabled</string>
@@ -141,6 +144,7 @@
     <string name="transfer_needs_ipv4">Direct file transfer requires a local IPv4 address</string>
     <string name="profile_device_android">Android device</string>
     <string name="roster_error_code">The server rejected the contact list change (code %1$s)</string>
+    <string name="roster_authorization_required">The server requires authorization to change this contact (0x000E).</string>
     <string name="profile_about_user_tab">About</string>
     <string name="profile_about_me_tab">About</string>
     <string name="logs_clear">Clear logs</string>
@@ -151,7 +155,7 @@
     <string name="connect_opening_authorization">Opening the authorization connection</string>
     <string name="connect_bos_opened">BOS session opened</string>
     <string name="auth_decision_total">Decisions: %1$d</string>
-    <string name="chat_mute_notifications">Mute notifications</string>
+    <string name="chat_mute_notifications">Disable notifications</string>
     <string name="chat_enable_notifications">Enable notifications</string>
     <string name="filter_spam">Anti-spam: contacts only</string>
     <string name="filter_spam_summary">Accept text messages only from users in your server contact list.</string>
@@ -163,4 +167,8 @@
     <string name="add_contact_on_accept">Add contacts when accepting requests</string>
     <string name="add_contact_on_accept_summary">Add the sender to your contact list after you accept their authorization request.</string>
     <string name="auth_accepted_add_failed">Authorization accepted. Could not add the contact: %1$s</string>
+    <plurals name="chat_unread_badge">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
 </resources>

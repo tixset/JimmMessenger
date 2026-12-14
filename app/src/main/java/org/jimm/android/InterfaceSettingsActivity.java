@@ -32,6 +32,51 @@ public class InterfaceSettingsActivity extends AppCompatActivity {
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.pref_interface, rootKey);
 
+            ListPreference startupScreen = findPreference("ui_startup_screen");
+            var prefs = getPreferenceManager().getSharedPreferences();
+            java.util.function.Consumer<Boolean> updateStartupChoices = conversations -> {
+                startupScreen.setEntries(conversations
+                        ? new CharSequence[]{getString(R.string.ui_main_menu), getString(R.string.ui_contact_list), getString(R.string.conversations_title)}
+                        : new CharSequence[]{getString(R.string.ui_main_menu), getString(R.string.ui_contact_list)});
+                startupScreen.setEntryValues(conversations ? new String[]{"menu", "contacts", "conversations"}
+                        : new String[]{"menu", "contacts"});
+                if (!conversations && "conversations".equals(startupScreen.getValue())) startupScreen.setValue("menu");
+            };
+            updateStartupChoices.accept(prefs.getBoolean("ui_show_conversations", true));
+            findPreference("ui_show_conversations").setOnPreferenceChangeListener((pref, value) -> {
+                updateStartupChoices.accept((Boolean) value);
+                return true;
+            });
+
+            addChatChoice("chat_density", R.string.chat_density, "normal",
+                    new String[]{"compact", "normal", "relaxed"},
+                    new CharSequence[]{getString(R.string.chat_compact), getString(R.string.chat_normal), getString(R.string.chat_relaxed)});
+            addChatChoice("chat_text_size", R.string.chat_text_size, "15",
+                    new String[]{"13", "15", "18", "22"}, new CharSequence[]{"13 sp", "15 sp", "18 sp", "22 sp"});
+
+            ListPreference smileSet = findPreference("ui_smile_set");
+            if (smileSet != null) {
+                Runnable updateSmileSetSummary = () -> {
+                    String value = smileSet.getValue();
+                    smileSet.setSummary("kolobok".equals(value)
+                            ? getString(R.string.ui_smile_set_kolobok_summary)
+                            : getString(R.string.ui_smile_set_classic_summary));
+                };
+                updateSmileSetSummary.run();
+                smileSet.setOnPreferenceChangeListener((pref, value) -> {
+                    String selectedSet = (String) value;
+                    smileSet.setValue(selectedSet);
+                    androidx.preference.PreferenceManager
+                            .getDefaultSharedPreferences(requireContext())
+                            .edit().putString("ui_smile_set", selectedSet).apply();
+                    org.jimm.android.ui.ChatSmiles.reload(requireContext());
+                    smileSet.setSummary("kolobok".equals(selectedSet)
+                            ? getString(R.string.ui_smile_set_kolobok_summary)
+                            : getString(R.string.ui_smile_set_classic_summary));
+                    return false;
+                });
+            }
+
             ListPreference language = findPreference("ui_language");
             language.setOnPreferenceChangeListener((pref, value) -> {
                 language.setValue((String) value);
@@ -57,6 +102,17 @@ public class InterfaceSettingsActivity extends AppCompatActivity {
                 });
             }
         }
+        private void addChatChoice(String key, int title, String defaultValue, String[] values, CharSequence[] labels) {
+            var choice = new ListPreference(requireContext());
+            choice.setKey(key);
+            choice.setTitle(title);
+            choice.setDefaultValue(defaultValue);
+            choice.setEntryValues(values);
+            choice.setEntries(labels);
+            choice.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
+            ((androidx.preference.PreferenceGroup) findPreference("chat_appearance_options")).addPreference(choice);
+        }
+
         @Override public void onResume() {
             super.onResume();
             String account = androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())

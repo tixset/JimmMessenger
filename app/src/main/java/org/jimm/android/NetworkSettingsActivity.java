@@ -1,6 +1,10 @@
 package org.jimm.android;
 
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
@@ -26,18 +30,176 @@ public class NetworkSettingsActivity extends AppCompatActivity {
     }
 
     public static class NetworkPrefFragment extends PreferenceFragmentCompat {
+        private boolean notificationBlocked;
+        private int tlsRequest;
+        private OscarTls.Route tlsRoute;
+        private final android.content.SharedPreferences.OnSharedPreferenceChangeListener tlsSettingsChanged = (prefs, key) -> {
+            if (key == null || key.equals("active_account") || key.startsWith("acc_")
+                    || key.startsWith("net_proxy_") || key.equals("net_server") || key.equals("net_port")) {
+                refreshTls(false);
+            }
+        };
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            updateNotificationAvailability();
+            PreferenceManager.getDefaultSharedPreferences(requireContext())
+                    .registerOnSharedPreferenceChangeListener(tlsSettingsChanged);
+            refreshTls(false);
+        }
+
+        @Override
+        public void onPause() {
+            PreferenceManager.getDefaultSharedPreferences(requireContext())
+                    .unregisterOnSharedPreferenceChangeListener(tlsSettingsChanged);
+            tlsRequest++;
+            tlsRoute = null;
+            super.onPause();
+        }
+
+        private void refreshTls(boolean force) {
+            var activity = requireActivity();
+            var prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+            var test = findPreference("net_test_tls");
+            OscarTls.Route route;
+            try {
+                route = new OscarTls.Route(ConnectionSettings.endpoint(prefs, true), ConnectionSettings.proxy(prefs));
+            } catch (IllegalArgumentException ex) {
+                tlsRequest++;
+                tlsRoute = null;
+                showTlsState(UiErrors.describe(activity, ex), false);
+                test.setEnabled(false);
+                return;
+            }
+            if (!force && route.equals(tlsRoute)) return;
+            tlsRoute = route;
+            int request = ++tlsRequest;
+            var cached = force ? null : OscarTls.cached(route);
+            if (cached != null) {
+                renderTlsResult(cached);
+                return;
+            }
+            test.setEnabled(false);
+            showTlsState(getString(R.string.test_server_checking), false);
+            new Thread(() -> {
+                var result = OscarTls.check(route);
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isFinishing() || request != tlsRequest) return;
+                    renderTlsResult(result);
+                });
+            }, "oscar-settings-tls").start();
+        }
+
+        private void renderTlsResult(OscarTls.Result result) {
+            findPreference("net_test_tls").setEnabled(true);
+            switch (result.status()) {
+                case PLAIN_ONLY -> showTlsState(getString(R.string.oscar_tls_unsupported), true);
+                case SUPPORTED -> showTlsState(getString(R.string.oscar_tls_test_ok), false);
+                case UNKNOWN -> showTlsState(getString(R.string.oscar_tls_unverified,
+                        describeTlsProblem(result.error())), false);
+            }
+        }
+
+        private String describeTlsProblem(Exception error) {
+            for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+                if (cause instanceof java.security.cert.CertificateException
+                        || cause instanceof javax.net.ssl.SSLPeerUnverifiedException) {
+                    return getString(R.string.oscar_tls_certificate_failed);
+                }
+            }
+            return error instanceof javax.net.ssl.SSLException ? getString(R.string.oscar_tls_handshake_failed)
+                    : UiErrors.describe(requireContext(), error);
+        }
+
+        private void showTlsState(String text, boolean unsupported) {
+            androidx.preference.SwitchPreferenceCompat toggle = findPreference(OscarTls.KEY);
+            toggle.setEnabled(!unsupported);
+            toggle.setChecked(!unsupported && OscarTls.preferred(
+                    PreferenceManager.getDefaultSharedPreferences(requireContext())));
+            var warning = findPreference("net_oscar_tls_status");
+            warning.setVisible(unsupported);
+            var test = findPreference("net_test_tls");
+            test.setSummary(unsupported ? null : text);
+            if (unsupported) {
+                var colored = new android.text.SpannableString(text);
+                int color = com.google.android.material.color.MaterialColors.getColor(requireContext(),
+                        com.google.android.material.R.attr.colorError, android.graphics.Color.RED);
+                colored.setSpan(new android.text.style.ForegroundColorSpan(color), 0, colored.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                warning.setSummary(colored);
+            }
+        }
+
+        private void updateNotificationAvailability() {
+            var context = requireContext();
+            var manager = context.getSystemService(NotificationManager.class);
+            var channel = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null
+                    ? manager.getNotificationChannel(IcqConnectionService.CHANNEL_ID) : null;
+            boolean enabled = PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean("net_connection_notification", true);
+            boolean appBlocked = !androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled();
+            boolean channelBlocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && channel != null
+                    && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
+            Preference settings = findPreference("net_connection_notification_system");
+            boolean blocked = enabled && (appBlocked || channelBlocked);
+            settings.setVisible(blocked);
+            if (blocked) {
+                settings.setOnPreferenceClickListener(pref -> {
+                    Intent intent;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        intent = new Intent(appBlocked ? Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                : Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+                        if (!appBlocked) intent.putExtra(Settings.EXTRA_CHANNEL_ID, IcqConnectionService.CHANNEL_ID);
+                    } else {
+                        intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.getPackageName(), null));
+                    }
+                    startActivity(intent);
+                    return true;
+                });
+            } else if (notificationBlocked && enabled) {
+                IcqConnectionService.refreshNotification(context);
+            }
+            notificationBlocked = blocked;
+        }
+
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.pref_network, rootKey);
             var prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
-            androidx.preference.EditTextPreference relay = findPreference("net_file_relay");
-            relay.setOnPreferenceChangeListener((item, value) -> {
-                String host = value.toString().trim();
-                if (host.isEmpty() || host.matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")) return true;
-                android.widget.Toast.makeText(requireContext(), R.string.ui_enter_a_hostname_or_ipv4_address,
-                        android.widget.Toast.LENGTH_LONG).show();
-                return false;
+            androidx.preference.SwitchPreferenceCompat connectionNotification = findPreference("net_connection_notification");
+            if (connectionNotification != null) {
+                connectionNotification.setOnPreferenceChangeListener((item, value) -> {
+                    boolean enabled = (Boolean) value;
+                    prefs.edit().putBoolean("net_connection_notification", enabled).apply();
+                    connectionNotification.setChecked(enabled);
+                    IcqConnectionService.refreshNotification(requireContext());
+                    updateNotificationAvailability();
+                    return false;
+                });
+            }
+            var autoNetwork = new androidx.preference.ListPreference(requireContext());
+            autoNetwork.setKey("net_auto_network");
+            autoNetwork.setTitle(R.string.auto_network);
+            autoNetwork.setEntries(new CharSequence[]{getString(R.string.network_any), getString(R.string.network_unmetered)});
+            autoNetwork.setEntryValues(new CharSequence[]{"any", "unmetered"});
+            autoNetwork.setDefaultValue("any");
+            autoNetwork.setSummaryProvider(androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
+            ((androidx.preference.PreferenceGroup) findPreference("connection_options")).addPreference(autoNetwork);
+            androidx.preference.SwitchPreferenceCompat tls = findPreference(OscarTls.KEY);
+            tls.setPersistent(false);
+            tls.setChecked(OscarTls.preferred(prefs));
+            tls.setOnPreferenceChangeListener((item, value) -> {
+                prefs.edit().putBoolean(OscarTls.KEY, (Boolean) value).apply();
+                return true;
             });
+            findPreference("net_test_tls").setOnPreferenceClickListener(item -> {
+                refreshTls(true);
+                return true;
+            });
+            FileRelaySettings.bind(this, prefs, false);
             for (String key : new String[]{"net_authorization_timeout", "net_bos_timeout"}) {
                 androidx.preference.EditTextPreference timeout = findPreference(key);
                 timeout.setSummaryProvider(pref -> getString(R.string.duration_seconds, ConnectionSettings.timeoutSeconds(prefs, key)));

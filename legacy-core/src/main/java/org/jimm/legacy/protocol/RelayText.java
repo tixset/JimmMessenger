@@ -49,8 +49,8 @@ public final class RelayText {
         if (in.getShort() != 0 || in.getLong() != cookie) return null;
         in.position(26);
         while (in.remaining() >= 4) {
-            int type = Short.toUnsignedInt(in.getShort());
-            int length = Short.toUnsignedInt(in.getShort());
+            int type = (in.getShort() & 0xFFFF);
+            int length = (in.getShort() & 0xFFFF);
             if (length > in.remaining()) return null;
             if (type == 0x2711) return readBody(Arrays.copyOfRange(wrapper, in.position(), in.position() + length));
             in.position(in.position() + length);
@@ -70,7 +70,7 @@ public final class RelayText {
         ByteBuffer in = ByteBuffer.wrap(packet);
         long cookie = in.getLong();
         if (in.getShort() != 2) return null;
-        int length = Byte.toUnsignedInt(in.get());
+        int length = (in.get() & 0xFF);
         if (length < 1 || length > 10 || in.remaining() < length + 2 + PREFIX + 1) return null;
         String peer = new String(packet, 11, length, StandardCharsets.US_ASCII);
         in.position(11 + length);
@@ -94,13 +94,13 @@ public final class RelayText {
         ByteBuffer in = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
         if (in.getShort(0) != 27 || in.getShort(29) != 14 || body[45] != 1 || body[46] != 0) return null;
         for (int i = 4; i < 20; i++) if (body[i] != 0) return null;
-        int size = Short.toUnsignedInt(in.getShort(PREFIX));
+        int size = (in.getShort(PREFIX) & 0xFFFF);
         int end = PREFIX + 2 + size;
         if (size == 0 || end > body.length || body[end - 1] != 0) return null;
         boolean unicode = end + 12 <= body.length && in.getInt(end + 8) == UTF8.length
                 && matches(body, end + 12, UTF8);
         var charset = unicode ? StandardCharsets.UTF_8 : java.nio.charset.Charset.forName("windows-1251");
-        return new Incoming(new String(body, PREFIX + 2, size - 1, charset), Short.toUnsignedInt(in.getShort(27)));
+        return new Incoming(new String(body, PREFIX + 2, size - 1, charset), (in.getShort(27) & 0xFFFF));
     }
 
     private static boolean matches(byte[] source, int offset, byte[] pattern) {

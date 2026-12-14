@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_protected_message">Password-protected message</string>
+    <string name="chat_protected_tap">Password-protected message · Tap to open</string>
+    <string name="chat_send_protected">Send with a message password</string>
+    <string name="chat_open_protected">Open protected message</string>
+    <string name="chat_message_password">Message password</string>
+    <string name="chat_protected_unavailable">The contact is offline or does not support QIP protected messages.</string>
+    <string name="chat_protected_text_limit">QIP protected messages support up to 5,000 characters in Windows-1251.</string>
+    <string name="chat_protected_password_required">Enter a password using Windows-1251 characters.</string>
+    <string name="chat_protected_invalid">Could not open this protected message.</string>
+</resources>

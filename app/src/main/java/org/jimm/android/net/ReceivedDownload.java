@@ -105,6 +105,37 @@ final class ReceivedDownload implements AutoCloseable {
 
     String path() { return location + name; }
 
+    Uri reference() { return uri == null ? Uri.fromFile(file) : uri; }
+
+    static Uri openableUri(Context context, Uri reference) {
+        if (!ContentResolver.SCHEME_FILE.equals(reference.getScheme())) return reference;
+        File saved = new File(reference.getPath());
+        if (!saved.isFile()) return null;
+        return androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".downloads", saved);
+    }
+
+    static Uri findExisting(Context context, String result) {
+        String prefix = result.startsWith("Saved to ") ? "Saved to " : "Received: ";
+        if (!result.startsWith(prefix)) return null;
+        String expected = result.substring(prefix.length());
+        if (!expected.startsWith(DIRECTORY)) return null;
+        String name = expected.substring(DIRECTORY.length());
+        if (!name.equals(sanitize(name))) return null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Uri downloads = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            try (Cursor rows = context.getContentResolver().query(downloads, new String[]{MediaStore.Downloads._ID},
+                    MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                    new String[]{DIRECTORY, name}, null)) {
+                if (rows != null && rows.moveToFirst()) {
+                    return android.content.ContentUris.withAppendedId(downloads, rows.getLong(0));
+                }
+            }
+            return null;
+        }
+        File directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+        return openableUri(context, Uri.fromFile(new File(new File(directory, "Jimm"), name)));
+    }
+
     OutputStream open() throws IOException {
         OutputStream out = uri != null ? context.getContentResolver().openOutputStream(uri) : new FileOutputStream(file);
         if (out == null) throw new IOException("Unable to open download");

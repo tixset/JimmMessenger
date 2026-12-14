@@ -117,7 +117,7 @@ final class OutgoingMessages {
         }
     }
 
-    void sendFilterReply(String peer, String text) throws IOException {
+    void sendChannelOne(String peer, String text) throws IOException {
         transport.send(transport.nextReference(), formatOne(random.nextLong(), peer, IcbmText.encodeFragments(text), false));
     }
 

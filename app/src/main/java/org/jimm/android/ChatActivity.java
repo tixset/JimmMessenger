@@ -52,6 +52,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     public static final String EXTRA_CONTACT_UIN = "contact_uin";
     public static final String EXTRA_MESSAGE_ID = "message_id";
     public static final String EXTRA_HISTORY_SCOPE = "history_scope";
+    public static final String EXTRA_FILE_OFFER_ID = "file_offer_id";
 
     private String contactUin;
     private TextView chatStatus;
@@ -60,20 +61,24 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private boolean sendingAuthorizationReply;
     private ListView chatList;
     private EditText chatInput;
+    private GroupMentions mentions;
     private android.content.SharedPreferences drafts;
     private String draftKey;
+    private String profileId;
     private String draftOwner;
     private long localDataRevision;
     private boolean sendingMessage;
     private boolean observingContactStatus;
-    private final IcqGateway.ContactStatusDelegate contactStatusChanged = uin -> {
-        if (uin.isEmpty() || uin.equals(contactUin)) {
-            runOnUiThread(() -> {
-                if (observingContactStatus) refreshChatHeader();
-            });
-        }
-    };
+    private String requestedXStatus = "";
+    private final java.util.Set<String> groupAuthors = new java.util.HashSet<>();
+    private final IcqGateway.ContactStatusDelegate contactStatusChanged = uin -> runOnUiThread(() -> {
+        if (!observingContactStatus) return;
+        if (uin.isEmpty() || uin.equals(contactUin)) refreshChatHeader();
+        if (isGroupChat() && groupAuthors.contains(uin) && chatList.getAdapter() instanceof android.widget.HeaderViewListAdapter wrapped
+                && wrapped.getWrappedAdapter() instanceof android.widget.BaseAdapter adapter) adapter.notifyDataSetChanged();
+    });
     private final Runnable connectionChanged = this::refreshChatHeader;
+    private final Runnable fileTransferChanged = this::refreshChatFileTransfer;
     private List<ChatMessage> currentMessages;
     private static final int PAGE_SIZE = 50;
     private int visibleMessages = PAGE_SIZE;
@@ -81,6 +86,17 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private String anchorId;
     private String anchorScope;
     private String unreadId;
+    private boolean locateFirstUnread;
+    private boolean useUnreadAsAnchor;
+    private int unreadCount;
+    private static final java.util.concurrent.ExecutorService HISTORY_WORKER =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> pendingHistory;
+    private int historyRequest;
+    private long newestMessageInView;
+    private final Runnable muteIndicator = this::refreshMuteIndicator;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener muteChanged =
+            (prefs, key) -> refreshMuteIndicator();
     private String positionedAnchor;
     private ChatMessage quote;
     private android.content.SharedPreferences chatNavigation;
@@ -102,17 +118,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private void setTypingEvent(int event) {
         if (typingEvent == event) return;
         typingEvent = event;
-        IcqGateway.get(this).sendTypingEvent(draftOwner, contactUin, event);
+        if (!isGroupChat()) IcqGateway.get(this).sendTypingEvent(draftOwner, contactUin, event);
     }
 
-    static String draftPrefix(android.content.SharedPreferences prefs, String account) {
-        try {
-            var settings = ConnectionSettings.read(prefs);
-            return account + "/" + settings.server() + ":" + settings.port() + "/";
-        } catch (IllegalArgumentException ex) {
-            return account + "//";
-        }
-    }
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -143,11 +152,13 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             refreshMessages();
         });
         findViewById(R.id.chatLatest).setOnClickListener(v -> jumpToLatest());
+        findViewById(R.id.chatUnreadBadge).setOnClickListener(v -> jumpToLatest());
         chatList.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView view, int state) {}
             @Override public void onScroll(android.widget.AbsListView view, int first, int visible, int total) {
                 findViewById(R.id.chatLatest).setVisibility(
                         anchorId != null || first + visible < total ? View.VISIBLE : View.GONE);
+                if (visible > 0 && first + visible >= total) readVisibleLatest();
             }
         });
         chatInput = findViewById(R.id.chatInput);
@@ -161,9 +172,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         });
         var prefs = PreferenceManager.getDefaultSharedPreferences(this);
         draftOwner = prefs.getString("acc_uin", "").trim();
-        localDataRevision = AccountStore.localDataRevision(this, draftOwner);
+        profileId = AccountStore.profile(prefs);
+        localDataRevision = AccountStore.localDataRevision(this, profileId);
         if (!draftOwner.isEmpty() && !contactUin.isEmpty()) {
-            draftKey = draftPrefix(prefs, draftOwner) + contactUin;
+            draftKey = AccountStore.draftPrefix(this, prefs) + contactUin;
             drafts = getSharedPreferences("chat_drafts", MODE_PRIVATE);
             chatInput.setText(drafts.getString(draftKey, ""));
             chatInput.setSelection(chatInput.length());
@@ -179,9 +191,12 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 @Override public void afterTextChanged(Editable s) {}
             });
         }
+        mentions = new GroupMentions(chatInput, contactUin, draftOwner, this::isGroupChat);
+        chatInput.addTextChangedListener(mentions);
         ImageButton backButton = findViewById(R.id.chatBackButton);
         ImageButton sendButton = findViewById(R.id.chatSendButton);
         ImageButton chatMenuButton = findViewById(R.id.chatMenuButton);
+        findViewById(R.id.chatGroupManageButton).setOnClickListener(v -> openGroupManagement());
 
         AppState state = AppState.get(this);
         if (backButton != null) {
@@ -204,6 +219,11 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             chatMenuButton.setOnClickListener(v -> showChatContextMenu(v));
         }
         if (chatList != null) {
+            chatList.setOnItemClickListener((parent, view, position, id) -> {
+                if (currentMessages == null || position < 1 || position > currentMessages.size()) return;
+                ChatMessage message = currentMessages.get(position - 1);
+                if (message.isProtectedText()) showProtectedMessage(message);
+            });
             chatList.setOnItemLongClickListener((parent, view, position, id) -> {
                 if (currentMessages == null || position < 1 || position > currentMessages.size()) {
                     return false;
@@ -219,74 +239,133 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         if (anchorScope == null) anchorScope = scope;
         if (savedInstanceState != null) {
             unreadId = savedInstanceState.getString("unreadId");
-            quote = state.findMessage(scope, contactUin, savedInstanceState.getString("quoteId", ""));
-        } else {
-            ChatMessage unread = state.firstUnreadMessage(contactUin);
-            unreadId = unread == null ? null : unread.getId();
-            if (anchorId == null) {
-                anchorId = unreadId != null ? unreadId : chatNavigation.getString(navigationKey + "position", null);
+            String quotedNote = savedInstanceState.getString("quotedStatusNote");
+            if (quotedNote != null) {
+                quote = statusQuote(quotedNote);
+            } else {
+                String quoteId = savedInstanceState.getString("quoteId", "");
+                if (!quoteId.isEmpty()) HISTORY_WORKER.execute(() -> {
+                    ChatMessage savedQuote = state.findMessage(scope, contactUin, quoteId);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || quote != null
+                                || !scope.equals(state.historyScope())) return;
+                        showQuote(savedQuote);
+                    });
+                });
             }
+        } else {
+            locateFirstUnread = true;
+            useUnreadAsAnchor = anchorId == null;
+            if (anchorId == null) anchorId = chatNavigation.getString(navigationKey + "position", null);
         }
         findViewById(R.id.chatQuoteDismiss).setOnClickListener(v -> showQuote(null));
         findViewById(R.id.chatQuoteText).setOnClickListener(v -> {
-            if (quote != null) jumpToMessage(quote.getId());
+            if (quote != null && !quote.getId().isEmpty()) jumpToMessage(quote.getId());
         });
         showQuote(quote);
 
-        state.markContactMessagesRead(contactUin);
-        state.save(this);
-        IcqGateway.clearMessageNotification(this, contactUin);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (!draftOwner.equals(PreferenceManager.getDefaultSharedPreferences(this)
-                .getString("acc_uin", "").trim())) {
+        if (!profileId.equals(AccountStore.profile(this))) {
             finish();
             return;
         }
-        long revision = AccountStore.localDataRevision(this, draftOwner);
+        long revision = AccountStore.localDataRevision(this, profileId);
         if (localDataRevision != revision) {
             localDataRevision = revision;
             chatInput.setText(drafts == null ? "" : drafts.getString(draftKey, ""));
             anchorId = null;
         }
         ChatBackground.apply(findViewById(R.id.chatScreen), draftKey);
-        ChatNotifications.showChat(this, draftOwner, contactUin);
+        requestMissingContactName();
+        requestMissingGroupMembers();
+        ChatNotifications.showChat(this, profileId, contactUin);
+        ChatNotifications.preferences(this).registerOnSharedPreferenceChangeListener(muteChanged);
+        refreshMuteIndicator();
         observingContactStatus = true;
-        IcqGateway.setContactStatusDelegate(contactStatusChanged);
+        requestedXStatus = "";
         ConnectionState.observe(connectionChanged);
         connectionChanged.run();
-        IcqGateway.clearMessageNotification(this, contactUin);
-        IcqGateway.setIncomingMessageDelegate(uin -> {
-            if (contactUin.equals(uin)) {
-                runOnUiThread(this::refreshMessages);
+        IcqGateway.observeUi(this, uin -> {
+            if (contactUin.equals(uin)) refreshMessages();
+        }, contactStatusChanged);
+        String fileOfferId = getIntent().getStringExtra(EXTRA_FILE_OFFER_ID);
+        if (fileOfferId != null) {
+            org.jimm.android.net.PendingFileOffer offer = IcqGateway.get(this).fileOffer(fileOfferId);
+            if (offer != null && contactUin.equals(offer.getFromUin())) {
+                startActivity(ReceiveFileActivity.intent(this, offer.getId()));
             }
-        });
-        IcqGateway.registerFileOfferDelegate(this);
+            getIntent().removeExtra(EXTRA_FILE_OFFER_ID);
+        }
+        org.jimm.android.net.FileTransfers.observe(fileTransferChanged);
+        refreshChatFileTransfer();
         refreshMessages();
     }
 
     @Override
     protected void onPause() {
+        mentions.dismiss();
         saveReadingPosition();
         chatInput.removeCallbacks(typingIdle);
         setTypingEvent(0);
         observingContactStatus = false;
-        if (IcqGateway.peekContactStatusDelegate() == contactStatusChanged) {
-            IcqGateway.setContactStatusDelegate(null);
-        }
+        historyRequest++;
+        if (pendingHistory != null) pendingHistory.cancel(false);
+        ChatNotifications.preferences(this).unregisterOnSharedPreferenceChangeListener(muteChanged);
+        findViewById(R.id.chatMutedIcon).removeCallbacks(muteIndicator);
+        IcqGateway.removeUiObserver(this);
         ChatNotifications.hideChat(this);
         ConnectionState.remove(connectionChanged);
+        org.jimm.android.net.FileTransfers.remove(fileTransferChanged);
         super.onPause();
-        IcqGateway.setIncomingMessageDelegate(null);
-        IcqGateway.unregisterFileOfferDelegate(this);
     }
 
     @Override
-    public void onFileOffer(PendingFileOffer offer) {
-        runOnUiThread(() -> ReceiveFileActivity.showOffer(this, offer));
+    public boolean onFileOffer(PendingFileOffer offer) {
+        if (!contactUin.equals(offer.getFromUin()) || isFinishing() || isDestroyed()) return false;
+        chatStatus.setText(getString(R.string.transfer_waiting_decision) + " · " + offer.getFileName());
+        com.google.android.material.snackbar.Snackbar
+                .make(chatList,
+                        getString(R.string.transfer_offer_from, offer.getFromUin()) + " · "
+                                + getString(R.string.transfer_file_size, offer.getFileName(), offer.getTotalSize()),
+                        com.google.android.material.snackbar.Snackbar.LENGTH_INDEFINITE)
+                .setAction(R.string.transfer_accept, v -> startActivity(ReceiveFileActivity.intent(this, offer.getId())))
+                .show();
+        return true;
+    }
+
+    private void refreshChatFileTransfer() {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            boolean found = false;
+            for (org.jimm.android.net.FileTransfers.Row row :
+                    org.jimm.android.net.FileTransfers.rowsFor(profileId)) {
+                if (!contactUin.equals(row.peer())) continue;
+                found = true;
+                int percent = row.total() > 0 ? (int) (row.bytes() * 100L / row.total()) : 0;
+                String status;
+                if (row.phase() == org.jimm.android.net.FileTransfers.Phase.OFFER) {
+                    status = getString(R.string.transfer_waiting_decision) + " · " + row.name();
+                } else if (row.phase() == org.jimm.android.net.FileTransfers.Phase.FINISHED) {
+                    status = getString(R.string.transfer_finished) + " · " + row.name();
+                    chatStatus.setText(status);
+                    refreshMessages();
+                    return;
+                } else if (row.phase() == org.jimm.android.net.FileTransfers.Phase.CANCELLING) {
+                    status = getString(R.string.transfer_cancelling) + " · " + row.name();
+                } else {
+                    status = getString(row.incoming() ? R.string.transfer_receiving : R.string.transfer_sending,
+                            row.name()) + " · " + percent + "%";
+                }
+                chatStatus.setText(status);
+                refreshMessages();
+                return;
+            }
+            if (!found) refreshMessages();
+        });
     }
 
     private record ChatAction(MenuEntry entry, Runnable action) {
@@ -297,31 +376,45 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         static ChatAction separator() { return new ChatAction(MenuEntry.separator(), null); }
     }
 
+    private boolean isGroupChat() {
+        return org.jimm.android.net.GroupChats.active(this).contains(contactUin);
+    }
+
+    private void openGroupManagement() {
+        startActivity(GroupChatActivity.managementIntent(this, contactUin));
+    }
+
     private void showInputContextMenu(View anchor) {
-        showChatActions(anchor, List.of(
+        if (isGroupChat()) {
+            showChatActions(anchor, java.util.Arrays.asList(
+                    new ChatAction(getString(R.string.ui_templates), R.drawable.ic_templates, this::insertTemplate)));
+            return;
+        }
+        showChatActions(anchor, java.util.Arrays.asList(
+                new ChatAction(getString(R.string.chat_send_protected), R.drawable.ic_menu_dialog_password, this::sendProtectedMessage),
                 new ChatAction(getString(R.string.ui_templates), R.drawable.ic_templates, this::insertTemplate),
                 new ChatAction(getString(R.string.ui_send_file), R.drawable.ic_send_file, this::sendFileDirect)
         ));
     }
 
     private void showChatContextMenu(View anchor) {
-        showChatActions(anchor, List.of(
-                new ChatAction(getString(R.string.ui_user_details), R.drawable.ic_menu_user_profile, this::showUserDetails),
-                ChatAction.separator(),
+        boolean group = isGroupChat();
+        var actions = new java.util.ArrayList<>(java.util.Arrays.asList(
+                new ChatAction(getString(group ? R.string.group_manage : R.string.ui_user_details),
+                        group ? R.drawable.ic_menu_settings : R.drawable.ic_menu_user_profile, group ? this::openGroupManagement : this::showUserDetails),
                 new ChatAction(getString(R.string.ui_copy_uin_to_clipboard), R.drawable.ic_contact_copy, this::copyContactUin),
                 ChatAction.separator(),
                 new ChatAction(getString(R.string.ui_send_file), R.drawable.ic_send_file, this::sendFileDirect),
-                new ChatAction(getString(R.string.dialog_files), R.drawable.ic_chat_files, () ->
+                new ChatAction(getString(R.string.gallery_title), R.drawable.ic_chat_files, () ->
                         startActivity(new Intent(this, FileTransfersActivity.class)
                                 .putExtra(FileTransfersActivity.EXTRA_PEER, contactUin))),
-                new ChatAction(getString(R.string.ui_search_messages), R.drawable.ic_menu_search_user, this::searchHistory),
-                new ChatAction(getString(R.string.chat_jump_date), R.drawable.ic_chat_clock, this::chooseChatDate),
-                new ChatAction(getString(R.string.chat_bookmarks), R.drawable.ic_chat_bookmark, () ->
-                        startActivity(new Intent(this, MessageBookmarksActivity.class)
+                new ChatAction(getString(R.string.message_history_tools), R.drawable.ic_menu_search_user, () ->
+                        startActivity(new Intent(this, MessageSearchActivity.class)
                                 .putExtra(EXTRA_CONTACT_UIN, contactUin))),
+                new ChatAction(getString(R.string.chat_jump_date), R.drawable.ic_chat_clock, this::chooseChatDate),
                 ChatAction.separator(),
-                new ChatAction(ChatNotifications.menuLabel(this, draftOwner, contactUin),
-                        R.drawable.ic_notification, () -> ChatNotifications.showMuteOptions(this, draftOwner, contactUin)),
+                new ChatAction(ChatNotifications.menuLabel(this, profileId, contactUin),
+                        R.drawable.ic_notification, () -> ChatNotifications.showMuteOptions(this, profileId, contactUin)),
                 ChatAction.separator(),
                 new ChatAction(getString(R.string.chat_textures_menu), R.drawable.ic_menu_settings, this::chooseChatTexture),
                 new ChatAction(getString(R.string.ui_history_retention), R.drawable.ic_chat_clock, this::chooseHistoryRetention),
@@ -330,6 +423,20 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 ChatAction.separator(),
                 new ChatAction(getString(R.string.ui_clear_dialog), R.drawable.ic_contact_delete, this::clearChat)
         ));
+        if (group) {
+            actions.removeIf(action -> action.entry().getDrawableResId() == R.drawable.ic_send_file
+                    || action.entry().getDrawableResId() == R.drawable.ic_chat_files);
+        }
+        if (!group) {
+            actions.add(0, new ChatAction(
+                    org.jimm.android.net.ChatProtection.isProtected(this, contactUin)
+                            ? getString(R.string.chat_dialog_password_remove)
+                            : getString(R.string.chat_dialog_password_set),
+                    R.drawable.ic_menu_dialog_password,
+                    this::configureDialogPassword));
+            actions.add(1, ChatAction.separator());
+        }
+        showChatActions(anchor, actions);
     }
 
     private void copyContactUin() {
@@ -365,45 +472,6 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 position -> actions.get(position).action().run());
     }
 
-    private void searchHistory() {
-        String scope = AppState.get(this).historyScope();
-        EditText query = new EditText(this);
-        query.setSingleLine(true);
-        query.setHint(R.string.ui_search_this_chat);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_search_messages).setView(org.jimm.android.ui.FormFields.dialogContent(query))
-                .setPositiveButton(R.string.ui_search, (dialog, button) -> {
-                    String text = query.getText().toString().trim();
-                    if (text.isEmpty()) return;
-                    new Thread(() -> {
-                        List<ChatMessage> results = AppState.get(this).searchMessages(scope, contactUin, text, 50);
-                        runOnUiThread(() -> showSearchResults(results));
-                    }, "search-history").start();
-                }).setNegativeButton(android.R.string.cancel, null).show();
-    }
-
-    private void showSearchResults(List<ChatMessage> results) {
-        if (isFinishing() || isDestroyed()) return;
-        if (results.isEmpty()) {
-            chatStatus.setText(R.string.ui_no_matching_messages);
-            return;
-        }
-        SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
-        String[] rows = new String[results.size()];
-        for (int i = 0; i < rows.length; i++) {
-            ChatMessage message = results.get(i);
-            String body = message.getText();
-            if (body.length() > 200) body = body.substring(0, 200) + "…";
-            rows[i] = date.format(message.getTimestamp()) + "\n" + body;
-        }
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.ui_matching_messages_up_to_50)
-                .setItems(rows, (dialog, index) -> {
-                    ChatMessage message = results.get(index);
-                    new MaterialAlertDialogBuilder(this).setTitle(date.format(message.getTimestamp()))
-                            .setMessage(message.getText()).setPositiveButton(R.string.ui_copy, (d, w) -> copyMessageText(message))
-                            .setNegativeButton(android.R.string.cancel, null).show();
-                }).setNegativeButton(android.R.string.cancel, null).show();
-    }
-
     private void chooseHistoryRetention() {
         AppState state = AppState.get(this);
         String scope = state.historyScope();
@@ -433,13 +501,6 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void saveDialogAs() {
-        AppState state = AppState.get(this);
-        List<ChatMessage> messages = state.getMessagesFor(contactUin);
-        if (messages.isEmpty()) {
-            chatStatus.setText(R.string.ui_dialog_is_empty);
-            return;
-        }
-
         String defaultName = "dialog_" + contactUin + "_" +
                 new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
         EditText input = new EditText(this);
@@ -458,15 +519,26 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                     if (!fileName.endsWith(".txt")) {
                         fileName = fileName + ".txt";
                     }
-                    writeDialogToFile(fileName, messages);
+                    writeDialogToFile(fileName);
                 })
                 .setNegativeButton(R.string.ui_cancel, null)
                 .show();
     }
 
-    private void writeDialogToFile(String fileName, List<ChatMessage> messages) {
+    private void writeDialogToFile(String fileName) {
+        AppState state = AppState.get(this);
+        String scope = state.historyScope();
         new Thread(() -> {
             try {
+                List<ChatMessage> messages;
+                synchronized (state) {
+                    if (!scope.equals(state.historyScope())) return;
+                    messages = state.getMessagesFor(contactUin);
+                }
+                if (messages.isEmpty()) {
+                    runOnUiThread(() -> chatStatus.setText(R.string.ui_dialog_is_empty));
+                    return;
+                }
                 File dir = new File(getExternalFilesDir(null), "dialogs");
                 if (!dir.exists() && !dir.mkdirs()) {
                     runOnUiThread(() -> chatStatus.setText(R.string.ui_failed_to_create_dialogs_folder));
@@ -480,7 +552,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                             .append(" [")
                             .append(fmt.format(new Date(m.getTimestamp())))
                             .append("] ")
-                            .append(m.getText() == null ? "" : m.getText())
+                            .append(m.preview(this))
                             .append('\n');
                 }
                 try (FileOutputStream fos = new FileOutputStream(out, false)) {
@@ -570,7 +642,47 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         super.onSaveInstanceState(state);
         state.putString(EXTRA_MESSAGE_ID, anchorId);
         state.putString("unreadId", unreadId);
-        if (quote != null) state.putString("quoteId", quote.getId());
+        if (quote != null) {
+            if (quote.getId().isEmpty()) state.putString("quotedStatusNote", quote.getText());
+            else state.putString("quoteId", quote.getId());
+        }
+    }
+
+    private void refreshMuteIndicator() {
+        var icon = findViewById(R.id.chatMutedIcon);
+        icon.removeCallbacks(muteIndicator);
+        long until = ChatNotifications.mutedUntil(this, profileId, contactUin);
+        icon.setVisibility(until == 0 ? View.GONE : View.VISIBLE);
+        if (until != 0 && until != Long.MAX_VALUE) {
+            icon.postDelayed(muteIndicator, Math.max(1, until - System.currentTimeMillis()));
+        }
+    }
+
+    private void updateUnreadBadge(int count) {
+        unreadCount = count;
+        org.jimm.android.ui.UnreadBadge.bind(findViewById(R.id.chatUnreadBadge), count);
+    }
+
+    private void readVisibleLatest() {
+        if (!observingContactStatus || unreadCount == 0 || newestMessageInView == 0
+                || !profileId.equals(AccountStore.profile(this))) return;
+        AppState state = AppState.get(this);
+        long through = newestMessageInView;
+        newestMessageInView = 0;
+        String scope = state.historyScope();
+        HISTORY_WORKER.execute(() -> {
+            synchronized (state) {
+                if (!scope.equals(state.historyScope())) return;
+                state.markContactMessagesReadThrough(contactUin, through);
+            }
+            int count = state.unreadCount(contactUin);
+            runOnUiThread(() -> {
+                if (!observingContactStatus || !profileId.equals(AccountStore.profile(this))
+                        || !scope.equals(state.historyScope())) return;
+                updateUnreadBadge(count);
+                if (count == 0) IcqGateway.clearMessageNotification(this, contactUin);
+            });
+        });
     }
 
     private void refreshChatHeader() {
@@ -578,7 +690,18 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         findViewById(R.id.chatTypingIndicator).setVisibility(
                 IcqGateway.get(this).typingPresenceActive(contactUin) ? View.VISIBLE : View.GONE);
         TextView title = findViewById(R.id.chatTitle);
-        title.setText(getString(R.string.label_chat_1_s, contact == null ? contactUin : contact.getName()));
+        boolean group = isGroupChat();
+        findViewById(R.id.chatGroupManageButton).setVisibility(group ? View.VISIBLE : View.GONE);
+        String name = group ? org.jimm.android.net.GroupChats.active(this).name(contactUin) : "";
+        if (name.isEmpty()) name = contact == null ? contactUin : contact.getName();
+        title.setText(getString(R.string.label_chat_1_s, name));
+        TextView note = findViewById(R.id.chatStatusNote);
+        String text = contact == null ? "" : contact.getXStatusText();
+        note.setVisibility(text.chars().allMatch(Character::isWhitespace) ? View.GONE : View.VISIBLE);
+        note.setText(group && !text.chars().allMatch(Character::isWhitespace) ? getString(R.string.group_pinned_text, text) : text);
+        note.setOnClickListener(v -> showStatusNote(group, text));
+        if (!group && contact != null) requestChatStatusText(contact);
+
 
         ImageView presenceIcon = findViewById(R.id.chatPresenceIcon);
         ImageView extendedIcon = findViewById(R.id.chatExtendedStatusIcon);
@@ -596,15 +719,162 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         extendedIcon.setVisibility(extendedBitmap == null ? View.GONE : View.VISIBLE);
     }
 
+    private void showStatusNote(boolean group, String text) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(group ? R.string.group_pinned_title : R.string.label_status_message)
+                .setMessage(text)
+                .setNeutralButton(R.string.ui_copy, (dialog, which) ->
+                        copyText("chat-status", text, R.string.ui_message_copied))
+                .setPositiveButton(R.string.chat_quote_status_note, (dialog, which) -> {
+                    showQuote(statusQuote(text));
+                    chatInput.requestFocus();
+                })
+                .setNegativeButton(R.string.screen_close, null)
+                .show();
+    }
+
+    private ChatMessage statusQuote(String text) {
+        return new ChatMessage("", contactUin, text, 0, true, true, ChatMessage.Delivery.NONE);
+    }
+
+    private void requestChatStatusText(Contact contact) {
+        String status = contact.getXStatus();
+        if (status == null || status.equalsIgnoreCase("None") || "Offline".equalsIgnoreCase(contact.getStatus())
+                || !AppState.get(this).isConnected()) {
+            requestedXStatus = "";
+            return;
+        }
+        if (status.equals(requestedXStatus) || !contact.getXStatusText().chars().allMatch(Character::isWhitespace)) return;
+        requestedXStatus = status;
+        new Thread(() -> {
+            try {
+                IcqGateway.get(this).requestExtendedStatusText(contactUin, () -> runOnUiThread(() -> {
+                    if (observingContactStatus) refreshChatHeader();
+                }));
+            } catch (java.io.IOException ex) {
+                AppLogger.logWarn("CHAT", "Could not read the extended status text", ex);
+            }
+        }, "chat-status-text").start();
+    }
+
+    private void requestMissingContactName() {
+        Contact contact = AppState.get(this).findContact(contactUin);
+        if (contact == null || !contactUin.equals(contact.getName()) || !AppState.get(this).isConnected()) return;
+        new Thread(() -> {
+            try {
+                IcqGateway.get(this).refreshContactNickname(contactUin);
+            } catch (java.io.IOException ex) {
+                AppLogger.logWarn("CHAT", "Could not load the contact nickname", ex);
+            }
+        }, "chat-contact-name").start();
+    }
+
+    private void requestMissingGroupMembers() {
+        var chats = org.jimm.android.net.GroupChats.active(this);
+        if (!isGroupChat() || chats.closed(contactUin) || !chats.members(contactUin).isEmpty()
+                || !AppState.get(this).isConnected()
+                || IcqGateway.pendingAuthorizationReason(this, contactUin) != null) return;
+        String scope = anchorScope;
+        new Thread(() -> {
+            try {
+                IcqGateway.get(this).sendGroupCommand(draftOwner, scope, contactUin, "%MEMBERS");
+            } catch (java.io.IOException ex) {
+                AppLogger.logWarn("GROUP", "Could not load group members for mentions", ex);
+            }
+        }, "load-mention-members").start();
+    }
+
+    private void loadGroupAuthors() {
+        if (!isGroupChat() || !AppState.get(this).isConnected()) return;
+        var pending = new java.util.ArrayList<String>();
+        for (ChatMessage message : currentMessages) {
+            String author = message.getAuthor();
+            if (!author.isEmpty() && groupAuthors.add(author)) pending.add(author);
+            for (String uin : org.jimm.android.net.GroupChats.eventMembers(message)) {
+                if (groupAuthors.add(uin)) pending.add(uin);
+            }
+        }
+        if (pending.isEmpty()) return;
+        new Thread(() -> {
+            for (String uin : pending) {
+                if (isDestroyed() || !anchorScope.equals(AppState.get(this).historyScope())) break;
+                try {
+                    IcqGateway.get(this).refreshContactNickname(uin);
+                } catch (java.io.IOException ex) {
+                    AppLogger.logWarn("GROUP", "Could not load author profile: " + uin, ex);
+                }
+            }
+        }, "group-authors").start();
+    }
+
     private void refreshMessages() {
+        if (!profileId.equals(AccountStore.profile(this))) return;
+        newestMessageInView = 0;
         refreshChatHeader();
         boolean pending = !IcqGateway.quietAuthorizationRequests(this)
                 && IcqGateway.pendingAuthorizationReason(this, contactUin) != null;
         authorizationButton.setVisibility(pending ? View.VISIBLE : View.GONE);
         authorizationButton.setEnabled(pending && !sendingAuthorizationReply);
-        addContactButton.setVisibility(AddRosterContact.canAdd(this, draftOwner, contactUin)
+        addContactButton.setVisibility(!isGroupChat() && AddRosterContact.canAdd(this, draftOwner, contactUin)
                 ? View.VISIBLE : View.GONE);
         AppState state = AppState.get(this);
+        String requestedAnchor = anchorId;
+        String scope = anchorScope;
+        String activeScope = state.historyScope();
+        boolean lookUpUnread = locateFirstUnread;
+        boolean preferUnread = useUnreadAsAnchor;
+        int limit = visibleMessages;
+        int request = ++historyRequest;
+        if (pendingHistory != null) pendingHistory.cancel(false);
+        pendingHistory = HISTORY_WORKER.submit(() -> {
+            ChatMessage firstUnread = lookUpUnread ? state.firstUnreadMessage(contactUin) : null;
+            String resolvedAnchor = firstUnread != null && preferUnread ? firstUnread.getId() : requestedAnchor;
+            ChatMessage fallback = null;
+            boolean offerAnchor = resolvedAnchor != null && resolvedAnchor.startsWith("file-offer-");
+            if (resolvedAnchor != null && resolvedAnchor.startsWith("file-")) {
+                var transfer = FileTransfers.find(profileId, resolvedAnchor.substring(offerAnchor ? 11 : 5));
+                if (transfer != null && contactUin.equals(transfer.peer())) {
+                    fallback = ChatMessage.systemNotice(resolvedAnchor, contactUin, transferText(transfer),
+                            transfer.created(), transfer.incoming(), true);
+                }
+            }
+            var latest = state.getMessagesFor(contactUin, resolvedAnchor == null ? limit + 1 : 1);
+            var results = resolvedAnchor == null ? latest
+                    : state.getMessageContext(scope, contactUin, resolvedAnchor, limit, fallback);
+            boolean missing = resolvedAnchor != null && results.isEmpty();
+            if (missing) results = state.getMessagesFor(contactUin, limit + 1);
+            int unread = state.unreadCount(contactUin);
+            var loaded = results;
+            long through = 0;
+            if (unread > 0 && !loaded.isEmpty()) {
+                var last = loaded.get(loaded.size() - 1);
+                if (resolvedAnchor == null || missing
+                        || !latest.isEmpty() && last.getId().equals(latest.get(0).getId())) {
+                    through = last.getTimestamp();
+                }
+            }
+            long readThrough = through;
+            runOnUiThread(() -> {
+                if (request != historyRequest || isFinishing() || isDestroyed()
+                        || !profileId.equals(AccountStore.profile(this))
+                        || !activeScope.equals(state.historyScope())) return;
+                if (lookUpUnread) {
+                    locateFirstUnread = false;
+                    useUnreadAsAnchor = false;
+                    unreadId = firstUnread == null ? null : firstUnread.getId();
+                    anchorId = resolvedAnchor;
+                }
+                if (missing) {
+                    anchorId = null;
+                    chatNavigation.edit().remove(navigationKey + "position").apply();
+                    Toast.makeText(this, R.string.ui_message_is_no_longer_available, Toast.LENGTH_SHORT).show();
+                }
+                renderMessages(loaded, unread, readThrough);
+            });
+        });
+    }
+
+    private void renderMessages(java.util.List<ChatMessage> loaded, int unread, long readThrough) {
         int first = Math.max(0, chatList.getFirstVisiblePosition() - 1);
         String previousId = currentMessages != null && first < currentMessages.size()
                 ? currentMessages.get(first).getId() : null;
@@ -612,18 +882,36 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         int top = topRow == null ? 0 : topRow.getTop();
         boolean atBottom = currentMessages == null || chatList.getLastVisiblePosition() >= currentMessages.size();
         boolean reposition = anchorId != null && !anchorId.equals(positionedAnchor);
-
-        if (anchorId != null) {
-            currentMessages = state.getMessageContext(anchorScope, contactUin, anchorId, visibleMessages);
-            if (currentMessages.isEmpty()) {
-                anchorId = null;
-                chatNavigation.edit().remove(navigationKey + "position").apply();
-                Toast.makeText(this, R.string.ui_message_is_no_longer_available, Toast.LENGTH_SHORT).show();
-            }
-        }
-        if (anchorId == null) currentMessages = state.getMessagesFor(contactUin, visibleMessages + 1);
+        currentMessages = new java.util.ArrayList<>(loaded);
+        updateUnreadBadge(unread);
+        loadGroupAuthors();
         boolean hasOlder = currentMessages.size() > visibleMessages;
         if (anchorId == null && hasOlder) currentMessages.remove(0);
+        java.util.ArrayList<ChatMessage> withTransfers = new java.util.ArrayList<>(currentMessages);
+        for (org.jimm.android.net.FileTransfers.Row row :
+                org.jimm.android.net.FileTransfers.rowsFor(profileId)) {
+            if (!contactUin.equals(row.peer()) || row.incoming()) continue;
+            String status = transferText(row);
+            boolean exists = false;
+            for (ChatMessage message : withTransfers) {
+                if (message.getId().equals("file-" + row.id())) exists = true;
+            }
+            if (!exists) {
+                withTransfers.add(ChatMessage.systemNotice("file-" + row.id(), contactUin,
+                        status, row.created(), false, true));
+            } else {
+                for (int i = 0; i < withTransfers.size(); i++) {
+                    ChatMessage message = withTransfers.get(i);
+                    if (message.getId().equals("file-" + row.id()) && message.getAttachment().isEmpty()) {
+                        withTransfers.set(i, ChatMessage.systemNotice("file-" + row.id(), contactUin,
+                                status, row.created(), false, true));
+                        break;
+                    }
+                }
+            }
+        }
+        currentMessages = withTransfers;
+        withTransfers.sort(AppState.MESSAGE_ORDER);
         olderMessages.setVisibility(hasOlder ? View.VISIBLE : View.GONE);
         chatList.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
         chatList.setAdapter(new ChatMessageAdapter(this, currentMessages, anchorId, unreadId));
@@ -632,15 +920,44 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         if (reposition || anchorId != null || !atBottom) {
             for (int i = 0; i < currentMessages.size(); i++) {
                 if (currentMessages.get(i).getId().equals(keep)) {
-                    chatList.setSelectionFromTop(i + 1, reposition ? 0 : top);
+                    int index = i;
+                    chatList.post(() -> chatList.setSelectionFromTop(index + 1, reposition ? 0 : top));
                     break;
                 }
             }
         } else {
             chatList.setSelection(currentMessages.size());
         }
+        if (readThrough != 0) {
+            long timestamp = readThrough;
+            var rendered = currentMessages;
+            androidx.core.view.OneShotPreDrawListener.add(chatList, () -> {
+                if (rendered != currentMessages) return;
+                newestMessageInView = timestamp;
+                if (chatList.getChildCount() > 0 && chatList.getLastVisiblePosition() >= rendered.size()) {
+                    readVisibleLatest();
+                }
+            });
+        }
         chatStatus.setText(currentMessages.isEmpty() ? getString(R.string.ui_ready)
                 : getString(R.string.label_messages_1_d, currentMessages.size()));
+    }
+
+    private String transferText(FileTransfers.Row row) {
+        if (row.phase() == FileTransfers.Phase.FINISHED) {
+            if (row.incoming()) {
+                return getString(R.string.transfer_from, row.peer()) + " · " + row.name()
+                        + " — " + UiErrors.describe(this, row.result());
+            }
+            if ("File sent".equals(row.result())) return getString(R.string.transfer_finished) + " · " + row.name();
+            return getString(R.string.transfer_failed) + " · " + row.name() + " — " + UiErrors.describe(this, row.result());
+        }
+        if (row.phase() == FileTransfers.Phase.CANCELLING) {
+            return getString(R.string.transfer_cancelling) + " · " + row.name();
+        }
+        int percent = row.total() > 0 ? (int) (row.bytes() * 100L / row.total()) : 0;
+        return getString(row.incoming() ? R.string.transfer_receiving : R.string.transfer_sending, row.name())
+                + " · " + percent + "%";
     }
 
     private void saveReadingPosition() {
@@ -657,6 +974,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void jumpToLatest() {
+        useUnreadAsAnchor = false;
         anchorId = null;
         unreadId = null;
         visibleMessages = PAGE_SIZE;
@@ -665,6 +983,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void jumpToMessage(String id) {
+        useUnreadAsAnchor = false;
         anchorScope = AppState.get(this).historyScope();
         anchorId = id;
         positionedAnchor = null;
@@ -679,9 +998,17 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             date.set(year, month, day);
             long start = date.getTimeInMillis();
             date.add(java.util.Calendar.DAY_OF_MONTH, 1);
-            ChatMessage first = AppState.get(this).firstMessageOnDate(contactUin, start, date.getTimeInMillis());
-            if (first == null) chatStatus.setText(R.string.chat_no_messages_on_date);
-            else jumpToMessage(first.getId());
+            long end = date.getTimeInMillis();
+            AppState state = AppState.get(this);
+            String scope = state.historyScope();
+            HISTORY_WORKER.execute(() -> {
+                ChatMessage first = state.firstMessageOnDate(contactUin, start, end);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !scope.equals(state.historyScope())) return;
+                    if (first == null) chatStatus.setText(R.string.chat_no_messages_on_date);
+                    else jumpToMessage(first.getId());
+                });
+            });
         }, date.get(java.util.Calendar.YEAR), date.get(java.util.Calendar.MONTH),
                 date.get(java.util.Calendar.DAY_OF_MONTH)).show();
     }
@@ -702,19 +1029,34 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private void showMessageContextMenu(ChatMessage message) {
         String scope = AppState.get(this).historyScope();
         var actions = new java.util.ArrayList<ChatAction>();
-        actions.add(new ChatAction(getString(R.string.chat_reply_quote), R.drawable.ic_chat_reply, () -> {
-            showQuote(message);
-            chatInput.requestFocus();
-        }));
-        String original = chatNavigation.getString(navigationKey + "reply/" + message.getId(), null);
-        if (original != null) {
-            actions.add(new ChatAction(getString(R.string.chat_open_original), R.drawable.ic_menu_messages,
-                    () -> jumpToMessage(original)));
+        if (message.isProtectedText()) {
+            actions.add(new ChatAction(getString(R.string.chat_open_protected), R.drawable.ic_menu_dialog_password,
+                    () -> showProtectedMessage(message)));
+        } else if (!message.isSystem()) {
+            actions.add(new ChatAction(getString(R.string.chat_reply_quote), R.drawable.ic_chat_reply, () -> {
+                showQuote(message);
+                chatInput.requestFocus();
+            }));
+            String original = chatNavigation.getString(navigationKey + "reply/" + message.getId(), null);
+            if (original != null) {
+                actions.add(new ChatAction(getString(R.string.chat_open_original), R.drawable.ic_menu_messages,
+                        () -> jumpToMessage(original)));
+            }
         }
-        boolean bookmarked = MessageBookmarksActivity.contains(this, scope, message);
+        if (!message.isSystem() && !message.isProtectedText() && org.jimm.android.net.GroupChats.active(this).canPin(contactUin, draftOwner)) {
+            actions.add(new ChatAction(getString(R.string.group_pin_message), R.drawable.ic_chat_pin, () ->
+                    new Thread(() -> {
+                        try {
+                            IcqGateway.get(this).pinGroupMessage(draftOwner, scope, contactUin, message.getText());
+                        } catch (java.io.IOException ex) {
+                            runOnUiThread(() -> Toast.makeText(this, UiErrors.describe(this, ex), Toast.LENGTH_LONG).show());
+                        }
+                    }, "pin-group-message").start()));
+        }
+        boolean bookmarked = MessageBookmarks.contains(this, scope, message);
         actions.add(new ChatAction(getString(bookmarked ? R.string.chat_remove_bookmark : R.string.chat_add_bookmark),
-                R.drawable.ic_chat_bookmark, () -> MessageBookmarksActivity.setBookmarked(this, scope, message, !bookmarked)));
-        actions.add(new ChatAction(getString(R.string.label_copy_text), R.drawable.ic_contact_copy,
+                R.drawable.ic_chat_bookmark, () -> MessageBookmarks.setBookmarked(this, scope, message, !bookmarked)));
+        if (!message.isProtectedText()) actions.add(new ChatAction(getString(R.string.label_copy_text), R.drawable.ic_contact_copy,
                 () -> copyMessageText(message)));
         var delivery = message.getDelivery();
         if (delivery == ChatMessage.Delivery.QUEUED) {
@@ -730,7 +1072,8 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         var entries = new java.util.ArrayList<MenuEntry>(actions.size());
         for (ChatAction action : actions) entries.add(action.entry());
         new MaterialAlertDialogBuilder(this)
-                .setTitle(message.isIncoming() ? R.string.chat_incoming : R.string.chat_outgoing)
+                .setTitle(message.isSystem() ? R.string.chat_system_notice
+                        : message.isIncoming() ? R.string.chat_incoming : R.string.chat_outgoing)
                 .setAdapter(new MenuEntryAdapter(this, entries, true),
                         (d, which) -> actions.get(which).action().run()).show();
     }
@@ -764,7 +1107,8 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void copyMessageText(ChatMessage message) {
-        copyText("chat-message", message.getText(), R.string.ui_message_copied);
+        copyText("chat-message", org.jimm.android.net.GroupChats.active(this).displayText(this, message),
+                R.string.ui_message_copied);
     }
 
     private void copyText(String label, String text, int confirmation) {
@@ -777,11 +1121,140 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
 
     private void deleteMessage(ChatMessage message) {
         AppState state = AppState.get(this);
-        MessageBookmarksActivity.setBookmarked(this, state.historyScope(), message, false);
+        MessageBookmarks.setBookmarked(this, state.historyScope(), message, false);
         state.removeMessage(message);
         state.save(this);
         refreshMessages();
         chatStatus.setText(R.string.ui_message_deleted);
+    }
+
+    private static final java.nio.charset.Charset QIP_TEXT = java.nio.charset.Charset.forName("windows-1251");
+
+    private void configureDialogPassword() {
+        boolean protectedNow = org.jimm.android.net.ChatProtection.isProtected(this, contactUin);
+        if (protectedNow) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.chat_dialog_password_remove)
+                    .setMessage(R.string.chat_dialog_password_remove_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.chat_dialog_password_remove, (dialog, which) -> {
+                        org.jimm.android.net.ChatProtection.clearPassword(this, contactUin);
+                        Toast.makeText(this, R.string.chat_dialog_password_removed, Toast.LENGTH_SHORT).show();
+                    }).show();
+            return;
+        }
+
+        var input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(R.string.chat_message_password);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
+        var dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.chat_dialog_password_set)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null).show();
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = input.getText().toString();
+            if (value.isEmpty() || !QIP_TEXT.newEncoder().canEncode(value)) {
+                input.setError(getString(R.string.chat_protected_password_required));
+                return;
+            }
+            org.jimm.android.net.ChatProtection.setPassword(this, contactUin, value);
+            input.getText().clear();
+            dialog.dismiss();
+            Toast.makeText(this, R.string.chat_dialog_password_set_done, Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void sendProtectedMessage() {
+        if (isGroupChat() || sendingMessage) return;
+        String composed = chatInput.getText().toString();
+        String text = composed.trim();
+        if (text.isEmpty()) {
+            Toast.makeText(this, R.string.ui_type_message, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ChatMessage repliedTo = quote;
+        String output = repliedTo == null ? text : "> " + quoteExcerpt(repliedTo) + "\n\n" + text;
+        if (output.length() > 5000 || !QIP_TEXT.newEncoder().canEncode(output)) {
+            Toast.makeText(this, R.string.chat_protected_text_limit, Toast.LENGTH_LONG).show();
+            return;
+        }
+        askMessagePassword(R.string.chat_send_protected, password -> {
+            String ciphertext = android.util.Base64.encodeToString(org.jimm.legacy.protocol.QipProtectedText.transform(
+                    output.getBytes(QIP_TEXT), password, true), android.util.Base64.NO_WRAP);
+            sendingMessage = true;
+            new Thread(() -> {
+                try {
+                    IcqGateway.get(this).sendQipProtected(draftOwner, anchorScope, contactUin, ciphertext);
+                    runOnUiThread(() -> {
+                        sendingMessage = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        if (chatInput.getText().toString().equals(composed)) chatInput.setText("");
+                        if (quote == repliedTo) showQuote(null);
+                        jumpToLatest();
+                    });
+                } catch (Exception ex) {
+                    runOnUiThread(() -> {
+                        sendingMessage = false;
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(this, UiErrors.describe(this, ex), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }, "qip-protected-send").start();
+        });
+    }
+
+    private void showProtectedMessage(ChatMessage message) {
+        String stored = org.jimm.android.net.ChatProtection.decrypt(this, message.getContactUin(), message.getText());
+        if (stored != null) {
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_protected_message).setMessage(stored)
+                    .setPositiveButton(R.string.screen_close, null).show();
+            return;
+        }
+        askMessagePassword(R.string.chat_open_protected, password -> {
+            try {
+                byte[] cipher = android.util.Base64.decode(message.getText(), android.util.Base64.NO_WRAP);
+                String clear = new String(org.jimm.legacy.protocol.QipProtectedText.transform(cipher, password, false), QIP_TEXT);
+                new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_protected_message).setMessage(clear)
+                        .setPositiveButton(R.string.screen_close, null).show();
+            } catch (IllegalArgumentException ex) {
+                Toast.makeText(this, R.string.chat_protected_invalid, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void askMessagePassword(int title, java.util.function.Consumer<byte[]> callback) {
+        var input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(R.string.chat_message_password);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
+        input.setSaveEnabled(false);
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(title)
+                .setView(org.jimm.android.ui.FormFields.dialogContent(input))
+                .setNegativeButton(android.R.string.cancel, null).setPositiveButton(android.R.string.ok, null).show();
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = input.getText().toString();
+            if (value.isEmpty() || !QIP_TEXT.newEncoder().canEncode(value)) {
+                input.setError(getString(R.string.chat_protected_password_required));
+                return;
+            }
+            byte[] password = value.getBytes(QIP_TEXT);
+            input.getText().clear();
+            dialog.dismiss();
+            try {
+                callback.accept(password);
+            } finally {
+                java.util.Arrays.fill(password, (byte) 0);
+            }
+        });
     }
 
     private void sendMessage() {
@@ -793,18 +1266,51 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             return;
         }
 
-        if (!draftOwner.equals(PreferenceManager.getDefaultSharedPreferences(this)
-                .getString("acc_uin", "").trim())) return;
+        if (!profileId.equals(AccountStore.profile(this))) return;
         chatInput.removeCallbacks(typingIdle);
         setTypingEvent(0);
         sendingMessage = true;
         chatStatus.setText(R.string.ui_sending);
         ChatMessage repliedTo = quote;
         String outgoingText = repliedTo == null ? text : "> " + quoteExcerpt(repliedTo) + "\n\n" + text;
+        if (!isGroupChat()) {
+            String ciphertext = org.jimm.android.net.ChatProtection.encrypt(this, contactUin, outgoingText);
+            if (ciphertext != null) {
+                sendingMessage = true;
+                chatStatus.setText(R.string.ui_sending);
+                ChatMessage protectedReply = repliedTo;
+                new Thread(() -> {
+                    try {
+                        IcqGateway.get(this).sendQipProtected(draftOwner, anchorScope, contactUin, ciphertext);
+                        runOnUiThread(() -> {
+                            sendingMessage = false;
+                            if (drafts != null && composed.equals(drafts.getString(draftKey, ""))) drafts.edit().remove(draftKey).apply();
+                            if (isDestroyed() || isFinishing()) return;
+                            if (chatInput.getText().toString().equals(composed)) chatInput.setText("");
+                            if (quote == protectedReply) showQuote(null);
+                            jumpToLatest();
+                            chatStatus.setText(getString(R.string.chat_send_done));
+                        });
+                    } catch (Exception ex) {
+                        runOnUiThread(() -> {
+                            sendingMessage = false;
+                            chatStatus.setText(getString(R.string.chat_send_error, UiErrors.describe(this, ex)));
+                        });
+                    }
+                }, "send-protected-message").start();
+                return;
+            }
+        }
         new Thread(() -> {
             try {
-                ChatMessage message = IcqGateway.get(this).sendTextMessage(contactUin, outgoingText, draftOwner);
-                if (repliedTo != null) {
+                ChatMessage message;
+                if (isGroupChat()) {
+                    IcqGateway.get(this).sendGroupCommand(draftOwner, anchorScope, contactUin, "%MESSAGE:" + outgoingText);
+                    message = null;
+                } else {
+                    message = IcqGateway.get(this).sendTextMessage(contactUin, outgoingText, draftOwner);
+                }
+                if (repliedTo != null && !repliedTo.getId().isEmpty() && message != null) {
                     chatNavigation.edit().putString(navigationKey + "reply/" + message.getId(),
                             repliedTo.getId()).apply();
                 }
@@ -817,6 +1323,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                     if (chatInput.getText().toString().equals(composed)) chatInput.setText("");
                     if (quote == repliedTo) showQuote(null);
                     jumpToLatest();
+                    if (message == null) {
+                        chatStatus.setText(R.string.group_command_sent);
+                        return;
+                    }
                     chatStatus.setText(message.getDelivery().text(this));
                     if (message.getDelivery() == ChatMessage.Delivery.QUEUED) {
                         String scope = anchorScope;
@@ -835,6 +1345,8 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             }
         }, "send-message").start();
     }
+
+
 
     private void insertTemplate() {
         AppState state = AppState.get(this);
@@ -864,14 +1376,17 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void sendSelectedFile(android.net.Uri file) {
-        if (file == null || !draftOwner.equals(PreferenceManager.getDefaultSharedPreferences(this)
-                .getString("acc_uin", "").trim())) return;
+        if (file == null || !profileId.equals(AccountStore.profile(this))) return;
         Contact contact = AppState.get(this).findContact(contactUin);
         if (contact == null) {
             chatStatus.setText(R.string.ui_contact_not_found);
             return;
         }
-        FileTransfers.enqueue(this, draftOwner, contact, file);
-        startActivity(new android.content.Intent(this, FileTransfersActivity.class));
+        AttachmentPreview.show(this, draftOwner, contact, java.util.Arrays.asList(file), details -> {
+            if (!profileId.equals(AccountStore.profile(this))) return;
+            FileTransfers.enqueue(this, profileId, contact, file, details.get(0).name());
+            chatStatus.setText(getString(R.string.transfer_starting) + " · " + details.get(0).name());
+            refreshChatFileTransfer();
+        });
     }
 }

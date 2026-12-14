@@ -14,6 +14,7 @@ import java.net.Socket;
 
 public class FlapSocketTransport {
     private final ProxyTunnel proxy;
+    private final boolean oscarTls;
     private volatile Socket socket;
 
     public java.net.InetAddress getLocalAddress() {
@@ -29,7 +30,18 @@ public class FlapSocketTransport {
     }
 
     public FlapSocketTransport(ProxyTunnel proxy) {
+        this(proxy, false);
+    }
+
+    public FlapSocketTransport(ProxyTunnel proxy, boolean oscarTls) {
         this.proxy = proxy;
+        this.oscarTls = oscarTls;
+    }
+
+    public static final class NonTlsResponseException extends javax.net.ssl.SSLException {
+        NonTlsResponseException(javax.net.ssl.SSLException cause) {
+            super("Server responded without a recognizable TLS record", cause);
+        }
     }
 
     public void connect(String host, int port, int timeoutMs) throws IOException {
@@ -42,6 +54,26 @@ public class FlapSocketTransport {
         }
         try {
             Socket tunnel = proxy.open(raw, host, port, timeoutMs);
+            if (oscarTls) {
+                var factory = (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault();
+                var tls = (javax.net.ssl.SSLSocket) factory.createSocket(tunnel, host, port, true);
+                var parameters = tls.getSSLParameters();
+                parameters.setEndpointIdentificationAlgorithm("HTTPS");
+                tls.setSSLParameters(parameters);
+                tls.setSoTimeout(timeoutMs);
+                try {
+                    tls.startHandshake();
+                } catch (javax.net.ssl.SSLException error) {
+                    String detail = String.valueOf(error.getMessage()).toLowerCase(java.util.Locale.ROOT);
+                    if (detail.contains("unrecognized ssl message") || detail.contains("wrong_version_number")
+                            || detail.contains("wrong version number") || detail.contains("not an ssl/tls record")
+                            || detail.contains("unable to parse tls packet header")) {
+                        throw new NonTlsResponseException(error);
+                    }
+                    throw error;
+                }
+                tunnel = tls;
+            }
             synchronized (this) {
                 if (socket != raw || raw.isClosed()) {
                     throw new IOException("Connection cancelled");

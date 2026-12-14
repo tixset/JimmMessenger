@@ -2,7 +2,6 @@ package org.jimm.legacy.protocol;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
@@ -60,7 +59,7 @@ public final class SsiAuthorization {
             return null;
         }
         ByteBuffer data = ByteBuffer.wrap(payload);
-        int nameLength = Byte.toUnsignedInt(data.get());
+        int nameLength = (data.get() & 0xFF);
         boolean reply = command == REPLIED;
         if (nameLength == 0 || data.remaining() < nameLength + (reply ? 3 : 2)) {
             return null;
@@ -70,12 +69,12 @@ public final class SsiAuthorization {
             return null;
         }
         data.position(data.position() + nameLength);
-        int result = reply ? Byte.toUnsignedInt(data.get()) : command == GRANTED ? 1 : 0;
-        int length = Short.toUnsignedInt(data.getShort());
+        int result = reply ? (data.get() & 0xFF) : command == GRANTED ? 1 : 0;
+        int length = (data.getShort() & 0xFFFF);
         if (result > 1 || length > data.remaining()) {
             return null;
         }
-        return new Event(uin, result == 1, decodeText(payload, data.position(), length));
+        return new Event(uin, result == 1, LegacyText.decodeTerminated(payload, data.position(), length));
     }
 
     public record LegacyEvent(int command, Event event) {}
@@ -116,18 +115,7 @@ public final class SsiAuthorization {
                 }
             }
         }
-        String reason = decodeText(payload, start, length);
+        String reason = LegacyText.decodeTerminated(payload, start, length);
         return new LegacyEvent(request ? REQUESTED : REPLIED, new Event(sender, type == 0x08, reason));
-    }
-
-    private static String decodeText(byte[] payload, int start, int length) {
-        while (length > 0 && payload[start + length - 1] == 0) {
-            length--;
-        }
-        try {
-            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(payload, start, length)).toString();
-        } catch (CharacterCodingException ex) {
-            return new String(payload, start, length, LEGACY_TEXT);
-        }
     }
 }

@@ -85,6 +85,7 @@ public class AccountsActivity extends AppCompatActivity {
                     return false;
                 }
             });
+            FileRelaySettings.bind(this, prefs, true);
             findPreference("account_test_server").setOnPreferenceClickListener(item -> {
                 ServerCheck.run(this, item, prefs, true);
                 return true;
@@ -118,17 +119,25 @@ public class AccountsActivity extends AppCompatActivity {
             Preference active = findPreference("select_account");
             active.setEnabled(!accounts.isEmpty());
             findPreference("acc_password").setSummary(getString(R.string.account_password_summary));
-            active.setSummary(uin.isEmpty() ? getString(R.string.account_no_active) : getString(R.string.status_selected, uin));
+            String host = prefs.getString("acc_server", "").trim();
+            if (host.isEmpty()) host = prefs.getString("net_server", "").trim();
+            String activeNickname = uin.isEmpty() ? "" : org.jimm.android.net.IcqGateway.cachedOwnNickname(requireContext(), uin);
+            String activeLabel = uin.isEmpty() ? "" : activeNickname.isEmpty() ? uin : uin + " (" + activeNickname + ")";
+            active.setSummary(uin.isEmpty() ? getString(R.string.account_no_active)
+                    : getString(R.string.status_selected, host.isEmpty() ? activeLabel : activeLabel + " · " + host));
             Preference accountUin = findPreference("account_uin");
-            accountUin.setSummary(uin.isEmpty() ? getString(R.string.account_none) : uin);
+            accountUin.setSummary(uin.isEmpty() ? getString(R.string.account_none) : activeLabel);
             accountUin.setEnabled(!uin.isEmpty());
             findPreference("delete_account").setEnabled(!uin.isEmpty());
             findPreference("clear_local_account_data").setEnabled(!uin.isEmpty());
-            for (String key : new String[]{"acc_password", "acc_server", "acc_port"}) {
+            for (String key : new String[]{"acc_password", "acc_server", "acc_port", "acc_file_relay", "acc_file_relay_port"}) {
                 EditTextPreference pref = findPreference(key);
                 pref.setText(key.equals("acc_password") ? "" : prefs.getString(key, ""));
                 pref.setEnabled(!uin.isEmpty());
             }
+            Preference relayTest = findPreference("account_test_file_relay");
+            relayTest.setEnabled(!uin.isEmpty());
+            relayTest.setSummary(R.string.file_relay_check_summary);
             Preference proxy = findPreference("account_proxy_settings");
             proxy.setSummary(ProxySettingsDialog.summary(requireContext(), prefs, "acc_proxy_"));
             proxy.setEnabled(!uin.isEmpty());
@@ -136,10 +145,19 @@ public class AccountsActivity extends AppCompatActivity {
 
         private void selectAccount() {
             List<String> accounts = AccountStore.accounts(prefs);
-            String current = prefs.getString("acc_uin", "").trim();
+            String current = AccountStore.profile(prefs);
+            String[] labels = accounts.stream().map(id -> {
+                String uin = AccountStore.uin(prefs, id);
+                String host = id.equals(current) ? prefs.getString("acc_server", "")
+                        : prefs.getString("saved_account." + id + ".server", "");
+                if (host.isEmpty()) host = prefs.getString("net_server", "");
+                int number = accounts.indexOf(id) + 1;
+                return getString(R.string.account_profile_option, number, uin,
+                        host.isEmpty() ? getString(R.string.ui_set_your_own_server_address) : host);
+            }).toArray(String[]::new);
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle(R.string.ui_active_accounts)
-                    .setSingleChoiceItems(accounts.toArray(new String[0]), accounts.indexOf(current), (dialog, index) -> {
+                    .setSingleChoiceItems(labels, accounts.indexOf(current), (dialog, index) -> {
                         activate(accounts.get(index), null, dialog::dismiss);
                     })
                     .setNegativeButton(android.R.string.cancel, null)
@@ -158,12 +176,33 @@ public class AccountsActivity extends AppCompatActivity {
                 showError(UiErrors.describe(activity, ex));
                 return;
             }
+            String profile = AccountStore.profile(prefs);
+            boolean preferTls = OscarTls.preferred(prefs);
+            action.setEnabled(false);
+            action.setSummary(R.string.test_server_checking);
+            new Thread(() -> {
+                boolean tls = OscarTls.useTls(preferTls, new OscarTls.Route(endpoint, proxy));
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || activity.isFinishing() || activity.isDestroyed()) return;
+                    action.setEnabled(true);
+                    action.setSummary(R.string.register_summary);
+                    if (profile.equals(AccountStore.profile(prefs))) {
+                        showRegistrationForm(action, activity, endpoint, proxy, tls);
+                    }
+                });
+            }, "registration-tls-check").start();
+        }
+
+        private void showRegistrationForm(Preference action, androidx.fragment.app.FragmentActivity activity,
+                                          ConnectionSettings.Endpoint endpoint,
+                                          org.jimm.legacy.transport.ProxyTunnel proxy, boolean tls) {
             LinearLayout form = new LinearLayout(activity);
             form.setOrientation(LinearLayout.VERTICAL);
             int padding = Math.round(20 * getResources().getDisplayMetrics().density);
             form.setPadding(padding, 0, padding, 0);
             TextView warning = new TextView(activity);
-            warning.setText(endpoint.host() + ":" + endpoint.port() + "\n" + getString(R.string.register_wire_warning));
+            warning.setText(endpoint.host() + ":" + endpoint.port() + "\n"
+                    + getString(tls ? R.string.register_wire_tls : R.string.register_wire_warning));
             form.addView(warning);
             EditText input = ProxySettingsDialog.field(form, getString(R.string.ui_password), "",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -186,7 +225,7 @@ public class AccountsActivity extends AppCompatActivity {
                     boolean saved = false;
                     try {
                         uin = org.jimm.legacy.transport.RegistrationSession.register(
-                                endpoint.host(), endpoint.port(), proxy, password);
+                                endpoint.host(), endpoint.port(), proxy, password, tls);
                         AccountStore.saveRegistered(activity.getApplicationContext(), prefs, uin, password, endpoint);
                         saved = true;
                     } catch (Exception ex) {
@@ -227,17 +266,16 @@ public class AccountsActivity extends AppCompatActivity {
                     .create();
             dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String number = uin.getText().toString().trim();
-                if (AccountStore.accounts(prefs).contains(number)) {
-                    showError(getString(R.string.account_exists));
-                    return;
-                }
-                activate(number, password.getText().toString(), dialog::dismiss);
+                var activity = requireActivity();
+                String secret = password.getText().toString();
+                changeAccount(() -> AccountStore.create(activity, prefs, number, secret), dialog::dismiss);
             }));
             dialog.show();
         }
 
         private void showClearLocalData() {
-            String account = prefs.getString("acc_uin", "").trim();
+            String account = AccountStore.profile(prefs);
+            String uin = AccountStore.uin(prefs, account);
             if (account.isEmpty() || switching) return;
             var activity = requireActivity();
             new Thread(() -> {
@@ -248,7 +286,7 @@ public class AccountsActivity extends AppCompatActivity {
                         var history = summary.history();
                         String preview = getString(R.string.account_preview, history.messages(), summary.drafts(),
                                 summary.authorization(), history.contacts(), history.groups());
-                        new MaterialAlertDialogBuilder(activity).setTitle(getString(R.string.account_confirm_clear, account))
+                        new MaterialAlertDialogBuilder(activity).setTitle(getString(R.string.account_confirm_clear, uin))
                                 .setMessage(preview).setNegativeButton(android.R.string.cancel, null)
                                 .setPositiveButton(R.string.ui_clear_local_data, (dialog, button) ->
                                         changeAccount(() -> AccountStore.clearLocalData(activity, prefs, account),
@@ -265,6 +303,7 @@ public class AccountsActivity extends AppCompatActivity {
         }
 
         private void showDeleteAccount() {
+            String profile = AccountStore.profile(prefs);
             String uin = prefs.getString("acc_uin", "").trim();
             if (uin.isEmpty() || switching) return;
             new MaterialAlertDialogBuilder(requireContext())
@@ -272,7 +311,7 @@ public class AccountsActivity extends AppCompatActivity {
                     .setMessage(R.string.ui_remove_this_account_and_its_saved_connection_settings_from_jimm)
                     .setPositiveButton(R.string.ui_delete, (dialog, which) -> {
                         var activity = requireActivity();
-                        changeAccount(() -> AccountStore.deleteActive(activity, prefs, uin), () -> {});
+                        changeAccount(() -> AccountStore.deleteActive(activity, prefs, profile), () -> {});
                     })
                     .setNegativeButton(R.string.ui_cancel, null)
                     .show();

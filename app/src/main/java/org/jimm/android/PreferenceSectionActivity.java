@@ -68,6 +68,7 @@ public final class PreferenceSectionActivity extends AppCompatActivity {
                 case FILES -> addFileSettings(screen);
             }
             setPreferenceScreen(screen);
+            if (section == Section.FILES) findPreference(FilePreferences.WARN_SIZE).setDependency(FilePreferences.WARN_METERED);
             if (section == Section.FILTERS) {
                 findPreference(IncomingTextFilter.QUESTION).setDependency(IncomingTextFilter.CHALLENGE);
                 findPreference(IncomingTextFilter.ANSWER).setDependency(IncomingTextFilter.CHALLENGE);
@@ -128,6 +129,17 @@ public final class PreferenceSectionActivity extends AppCompatActivity {
             receive.setSummary(R.string.file_receive_summary);
             receive.setDefaultValue(true);
             files.addPreference(receive);
+
+            addToggle(files, FilePreferences.WARN_METERED, R.string.files_metered_warning, R.string.files_metered_summary, false);
+            var threshold = new androidx.preference.ListPreference(requireContext());
+            threshold.setKey(FilePreferences.WARN_SIZE);
+            threshold.setTitle(R.string.files_metered_threshold);
+            String[] sizes = {"1", "5", "10", "25", "50", "100"};
+            threshold.setEntryValues(sizes);
+            threshold.setEntries(java.util.Arrays.stream(sizes).map(size -> size + " MiB").toArray(String[]::new));
+            threshold.setDefaultValue(FilePreferences.DEFAULT_WARN_MIB);
+            threshold.setSummaryProvider(androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
+            files.addPreference(threshold);
 
             var folder = new Preference(requireContext());
             folder.setTitle(R.string.file_folder);

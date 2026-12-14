@@ -1,6 +1,7 @@
 <resources>
     <string name="ui_language">Language</string>
     <string name="ui_smiles">Smileys</string>
+    <string name="ui_smile_set">Smiley set</string>
     <string name="sound_message_track">Message tone</string>
     <string name="sound_online_track">Online tone</string>
     <string name="sound_offline_track">Offline tone</string>
@@ -16,5 +17,13 @@
         <item>auto</item>
         <item>en</item>
         <item>ru</item>
+    </string-array>
+    <string-array name="ui_smile_set_entries">
+        <item>Classic</item>
+        <item>Kolobok HD</item>
+    </string-array>
+    <string-array name="ui_smile_set_values" translatable="false">
+        <item>classic</item>
+        <item>kolobok</item>
     </string-array>
 </resources>

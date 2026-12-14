@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_protected_message">Сообщение, защищённое паролем</string>
+    <string name="chat_protected_tap">Сообщение, защищённое паролем · Нажмите, чтобы открыть</string>
+    <string name="chat_send_protected">Отправить с паролем</string>
+    <string name="chat_open_protected">Открыть защищённое сообщение</string>
+    <string name="chat_message_password">Пароль сообщения</string>
+    <string name="chat_protected_unavailable">Собеседник не в сети или не поддерживает защищённые сообщения QIP.</string>
+    <string name="chat_protected_text_limit">Защищённые сообщения QIP поддерживают до 5000 символов в Windows-1251.</string>
+    <string name="chat_protected_password_required">Введите пароль из символов Windows-1251.</string>
+    <string name="chat_protected_invalid">Не удалось открыть защищённое сообщение.</string>
+</resources>

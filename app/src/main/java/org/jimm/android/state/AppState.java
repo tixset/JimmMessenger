@@ -62,7 +62,7 @@ public final class AppState {
     public static synchronized AppState get(Context context) {
         if (instance == null) {
             instance = new AppState(context);
-            String uin = instance.preferences.getString("acc_uin", "").trim();
+            String uin = org.jimm.android.AccountStore.profile(instance.preferences);
             instance.storageScope = scopeFor(instance.appContext, uin);
             instance.load(instance.appContext);
         }
@@ -74,6 +74,7 @@ public final class AppState {
         SharedPreferences legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String owner = legacy.getString("legacyAccountUin", "");
         if (uin.isEmpty()) return owner.isEmpty() ? "" : "signed_out";
+        if (!uin.matches("[0-9]{1,10}")) return uin;
         if (owner.isEmpty()) {
             legacy.edit().putString("legacyAccountUin", uin).apply();
             return "";
@@ -206,7 +207,20 @@ public final class AppState {
     public synchronized void replaceServerRoster(String scope, List<ContactGroup> serverGroups,
                                                  List<Contact> serverContacts) {
         if (!rosterScope.isEmpty() && !rosterScope.equals(scope)) {
-            contacts.clear();
+            if (rosterScope.endsWith("|" + scope)) {
+                String oldPrefix = "contact_group_collapsed/" + rosterScope + "/";
+                String newPrefix = "contact_group_collapsed/" + scope + "/";
+                var edit = preferences.edit();
+                preferences.getAll().forEach((key, value) -> {
+                    if (key.startsWith(oldPrefix) && value instanceof Boolean collapsed) {
+                        String newKey = newPrefix + key.substring(oldPrefix.length());
+                        if (!preferences.contains(newKey)) edit.putBoolean(newKey, collapsed);
+                    }
+                });
+                edit.apply();
+            } else {
+                contacts.clear();
+            }
         }
         rosterScope = scope;
         groups.clear();
@@ -248,18 +262,21 @@ public final class AppState {
 
     public synchronized void addContact(Contact contact) {
         if (findContact(contact.getUin()) == null) {
+            new org.jimm.android.net.GroupChats(appContext, storageScope).restoreContactName(contact, null);
             contacts.add(contact);
         }
     }
 
     public synchronized void confirmRosterContact(Contact contact) {
         Contact existing = findContact(contact.getUin());
+        new org.jimm.android.net.GroupChats(appContext, storageScope).restoreContactName(contact, existing);
         if (existing == null) {
             contacts.add(contact);
             return;
         }
 
         existing.setName(contact.getName());
+        existing.setRegistrationMillis(contact.getRegistrationMillis());
         existing.setAuthorized(contact.isAuthorized());
         existing.setServerGroupId(contact.getServerGroupId());
         existing.setServerItemId(contact.getServerItemId());
@@ -302,6 +319,9 @@ public final class AppState {
         return new ArrayList<>(latest.values());
     }
 
+    public static final java.util.Comparator<ChatMessage> MESSAGE_ORDER =
+            java.util.Comparator.comparingLong(ChatMessage::getTimestamp).thenComparing(ChatMessage::getId);
+
     public synchronized List<ChatMessage> getMessagesFor(String uin) {
         return getMessagesFor(uin, -1);
     }
@@ -315,9 +335,31 @@ public final class AppState {
         for (ChatMessage message : messages) {
             if (message.getContactUin().equals(uin)) out.add(message);
         }
-        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
+        out.sort(MESSAGE_ORDER);
         if (limit >= 0 && out.size() > limit) return new ArrayList<>(out.subList(out.size() - limit, out.size()));
         return out;
+    }
+
+    public synchronized List<ChatMessage> linkCandidates(String scope, String peer, ChatMessage cursor,
+                                                            boolean newer, int limit) {
+        var result = new ArrayList<ChatMessage>();
+        if (!scope.equals(storageScope)) return result;
+        var rows = newer && cursor != null
+                ? history().linksAfter(scope, peer, cursor.getTimestamp(), cursor.getId(), limit)
+                : history().linkCandidates(scope, peer, cursor == null ? 0 : cursor.getTimestamp(),
+                        cursor == null ? null : cursor.getId(), limit);
+        for (var row : rows) result.add(row.toMessage());
+        for (ChatMessage message : messages) {
+            if (!peer.equals(message.getContactUin()) || message.isProtectedText()) continue;
+            if (cursor != null) {
+                int comparison = MESSAGE_ORDER.compare(message, cursor);
+                if (newer ? comparison <= 0 : comparison >= 0) continue;
+            }
+            String text = message.getText().toLowerCase(java.util.Locale.ROOT);
+            if (text.contains("http://") || text.contains("https://")) result.add(message);
+        }
+        result.sort(newer && cursor != null ? MESSAGE_ORDER : MESSAGE_ORDER.reversed());
+        return result.size() <= limit ? result : new ArrayList<>(result.subList(0, limit));
     }
 
     public synchronized List<ChatMessage> searchMessages(String scope, String uin, String text, int limit) {
@@ -367,12 +409,17 @@ public final class AppState {
         ChatMessage earliest = row == null ? null : row.toMessage();
         for (ChatMessage message : messages) {
             if (peer.equals(message.getContactUin()) && matches.test(message)
-                    && (earliest == null || message.getTimestamp() < earliest.getTimestamp())) earliest = message;
+                    && (earliest == null || MESSAGE_ORDER.compare(message, earliest) < 0)) earliest = message;
         }
         return earliest;
     }
 
     public synchronized List<ChatMessage> getMessageContext(String scope, String peer, String id, int radius) {
+        return getMessageContext(scope, peer, id, radius, null);
+    }
+
+    public synchronized List<ChatMessage> getMessageContext(String scope, String peer, String id, int radius,
+                                                            ChatMessage fallback) {
         List<ChatMessage> result = new ArrayList<>();
         if (!storageScope.equals(scope)) return result;
         var stored = history().find(scope, peer, id);
@@ -385,20 +432,21 @@ public final class AppState {
                 }
             }
         }
+        if (anchor == null) anchor = fallback;
         if (anchor == null) return result;
         long time = anchor.getTimestamp();
         var before = new ArrayList<ChatMessage>();
         var after = new ArrayList<ChatMessage>();
-        for (var row : history().before(scope, peer, id, time, radius + 1)) {
+        for (var row : history().before(scope, peer, id, time, radius)) {
             if (!id.equals(row.id)) before.add(row.toMessage());
         }
-        for (var row : history().after(scope, peer, time, radius)) after.add(row.toMessage());
+        for (var row : history().after(scope, peer, id, time, radius)) after.add(row.toMessage());
         for (ChatMessage message : messages) {
             if (peer.equals(message.getContactUin()) && !id.equals(message.getId())) {
-                (message.getTimestamp() <= time ? before : after).add(message);
+                (MESSAGE_ORDER.compare(message, anchor) < 0 ? before : after).add(message);
             }
         }
-        var ascending = java.util.Comparator.comparingLong(ChatMessage::getTimestamp);
+        var ascending = MESSAGE_ORDER;
         before.sort(ascending);
         after.sort(ascending);
         result.addAll(before.subList(Math.max(0, before.size() - radius), before.size()));
@@ -438,10 +486,24 @@ public final class AppState {
         return timestamps;
     }
 
+    public static void attachSavedFile(Context context, String profile, String peer, String id, String uri) {
+        HistoryDatabase.get(context).messages().attachSavedFile(scopeFor(context, profile), peer, id, uri);
+    }
+
+    public static boolean referencesAttachment(Context context, String uri) {
+        AppState state = get(context);
+        synchronized (state) {
+            for (ChatMessage message : state.messages) {
+                if (uri.equals(message.getAttachment())) return true;
+            }
+        }
+        return HistoryDatabase.get(context).messages().referencesAttachment(uri);
+    }
+
     public synchronized String historyScope() { return storageScope; }
 
     public synchronized void addMessage(ChatMessage message) {
-        if (message.isIncoming()) {
+        if (message.isIncoming() && !message.isSystem() && preferences.getBoolean("ui_unarchive_on_message", true)) {
             var archive = appContext.getSharedPreferences("conversation_archive", Context.MODE_PRIVATE);
             String key = storageScope + "/" + message.getContactUin();
             if (archive.contains(key)) archive.edit().remove(key).apply();
@@ -479,6 +541,14 @@ public final class AppState {
         return peers;
     }
 
+    public synchronized int unreadCount(String peer) {
+        int count = history().unreadCount(storageScope, peer);
+        for (ChatMessage message : messages) {
+            if (message.isIncoming() && !message.isRead() && peer.equals(message.getContactUin())) count++;
+        }
+        return count;
+    }
+
     public synchronized java.util.Map<String, Integer> unreadCounts() {
         var counts = new java.util.HashMap<String, Integer>();
         for (var row : history().unreadCounts(storageScope)) counts.put(row.peer, row.count);
@@ -494,7 +564,7 @@ public final class AppState {
         for (ChatMessage message : messages) {
             if (message.isIncoming() && !message.isRead()) out.add(message);
         }
-        out.sort(java.util.Comparator.comparingLong(ChatMessage::getTimestamp));
+        out.sort(MESSAGE_ORDER);
         return out;
     }
 
@@ -669,6 +739,8 @@ public final class AppState {
 
         contacts.clear();
         contacts.addAll(decodeContacts(sp.getString("contacts", "")));
+        var groupChats = new org.jimm.android.net.GroupChats(appContext, storageScope);
+        for (Contact contact : contacts) groupChats.restoreContactName(contact, null);
         rosterScope = sp.getString("rosterScope", "");
         groups.clear();
         for (String encoded : decodeList(sp.getString("contactGroups", ""))) {
@@ -722,7 +794,8 @@ public final class AppState {
                     .append(escape(c.getDcInternalIp())).append("|")
                     .append(escape(c.getDcExternalIp())).append("|")
                     .append(c.getClient().name()).append("|")
-                    .append(escape(c.getProfileBirthday()));
+                    .append(escape(c.getProfileBirthday())).append("|")
+                    .append(c.getRegistrationMillis());
         }
         return b.toString();
     }
@@ -760,10 +833,19 @@ public final class AppState {
                 c.setDcExternalIp(unescape(parseStringSafe(p, 11 + shift)));
                 c.setClient(OscarClient.fromStoredValue(parseStringSafe(p, 12 + shift)));
                 c.setProfileBirthday(unescape(parseStringSafe(p, 13 + shift)));
+                c.setRegistrationMillis(parseLongSafe(p, 14 + shift));
                 out.add(c);
             }
         }
         return out;
+    }
+
+    private static long parseLongSafe(String[] parts, int index) {
+        try {
+            return Long.parseLong(parseStringSafe(parts, index));
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private static String parseStringSafe(String[] parts, int index) {

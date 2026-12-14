@@ -29,7 +29,16 @@ final class AutoStatus {
     }
 
     void stopped() {
-        if (--started == 0) handler.postDelayed(idle, 5 * 60_000L);
+        if (--started != 0) return;
+        var preferences = PreferenceManager.getDefaultSharedPreferences(app);
+        if (!preferences.getBoolean("ui_auto_status", false)) return;
+        int minutes = switch (preferences.getString("ui_auto_status_delay", "5")) {
+            case "1" -> 1;
+            case "15" -> 15;
+            case "30" -> 30;
+            default -> 5;
+        };
+        handler.postDelayed(idle, minutes * 60_000L);
     }
 
     private void goAway() {

@@ -30,6 +30,9 @@ public class TrafficActivity extends AppCompatActivity {
     private static final String PRICE = "traffic_unit_price";
     private static final String UNIT = "traffic_unit";
     private static final String CURRENCY = "traffic_currency";
+    private static final String LIMIT_ENABLED = "traffic_limit_enabled";
+    private static final String LIMIT_BYTES = "traffic_limit_bytes";
+    private static final String LIMIT_COST = "traffic_limit_cost";
     private static final String[] CURRENCIES = {"USD", "RUB", "EUR"};
     private static final int[] UNITS = {R.string.traffic_kb, R.string.traffic_mb, R.string.traffic_gb};
     private TextView body;
@@ -88,6 +91,24 @@ public class TrafficActivity extends AppCompatActivity {
             body.setText(totals + "\n\n" + getString(R.string.traffic_rate, rate)
                     + "\n" + getString(R.string.traffic_estimate, money.format(price.multiply(quantity))));
         }
+        if (prefs.getBoolean(LIMIT_ENABLED, false)) {
+            long limitBytes = prefs.getLong(LIMIT_BYTES, 0L);
+            boolean volumeExceeded = limitBytes > 0 && sent + received >= limitBytes;
+            boolean costExceeded = false;
+            if (!prefs.getString(LIMIT_COST, "").isEmpty()) {
+                try {
+                    BigDecimal limitCost = new BigDecimal(prefs.getString(LIMIT_COST, "0"));
+                    String storedPrice = prefs.getString(PRICE, "");
+                    if (!storedPrice.isEmpty() && limitCost.compareTo(BigDecimal.ZERO) > 0) {
+                        BigDecimal currentCost = new BigDecimal(storedPrice).multiply(quantity);
+                        costExceeded = currentCost.compareTo(limitCost) >= 0;
+                    }
+                } catch (NumberFormatException ignored) {}
+            }
+            if (volumeExceeded || costExceeded) {
+                body.setText(body.getText() + "\n\n" + getString(R.string.traffic_limit_warning));
+            }
+        }
         status.setText(R.string.ui_tap_here_to_reset_traffic);
     }
 
@@ -124,6 +145,18 @@ public class TrafficActivity extends AppCompatActivity {
         Spinner currency = addChoice(form, R.string.traffic_currency, currencies,
                 Math.max(0, java.util.Arrays.asList(CURRENCIES).indexOf(prefs.getString(CURRENCY, "USD"))));
 
+        android.widget.CheckBox limitEnabled = new android.widget.CheckBox(this);
+        limitEnabled.setText(R.string.traffic_limit_enabled);
+        limitEnabled.setChecked(prefs.getBoolean(LIMIT_ENABLED, false));
+        form.addView(limitEnabled);
+        EditText limitMb = ProxySettingsDialog.field(form, getString(R.string.traffic_limit_volume_mb), "",
+                android.text.InputType.TYPE_CLASS_NUMBER);
+        long storedLimitBytes = prefs.getLong(LIMIT_BYTES, 0L);
+        if (storedLimitBytes > 0) limitMb.setText(Long.toString(storedLimitBytes / (1024L * 1024L)));
+        EditText limitCost = ProxySettingsDialog.field(form, getString(R.string.traffic_limit_cost), "",
+                android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        limitCost.setText(prefs.getString(LIMIT_COST, ""));
+
         AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.traffic_tariff).setView(form)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.traffic_clear_tariff, (d, w) -> {
@@ -137,9 +170,22 @@ public class TrafficActivity extends AppCompatActivity {
                 price.setError(getString(R.string.traffic_invalid_price));
                 return;
             }
+            long limitBytes = 0L;
+            String limitMbValue = limitMb.getText().toString().trim();
+            if (!limitMbValue.isEmpty()) {
+                try { limitBytes = Long.parseLong(limitMbValue) * 1024L * 1024L; }
+                catch (NumberFormatException ex) { limitMb.setError(getString(R.string.traffic_invalid_limit)); return; }
+            }
+            String limitCostValue = limitCost.getText().toString().trim().replace(',', '.');
+            if (!limitCostValue.isEmpty() && !limitCostValue.matches("(?:[0-9]{1,9}(?:[.][0-9]{0,8})?|[.][0-9]{1,8})")) {
+                limitCost.setError(getString(R.string.traffic_invalid_limit)); return;
+            }
             prefs.edit().putString(PRICE, new BigDecimal(input).stripTrailingZeros().toPlainString())
                     .putInt(UNIT, unit.getSelectedItemPosition())
-                    .putString(CURRENCY, CURRENCIES[currency.getSelectedItemPosition()]).apply();
+                    .putString(CURRENCY, CURRENCIES[currency.getSelectedItemPosition()])
+                    .putBoolean(LIMIT_ENABLED, limitEnabled.isChecked())
+                    .putLong(LIMIT_BYTES, limitBytes)
+                    .putString(LIMIT_COST, limitCostValue).apply();
             refresh();
             dialog.dismiss();
         }));

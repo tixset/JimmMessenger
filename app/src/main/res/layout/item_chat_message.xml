@@ -9,6 +9,15 @@
     android:paddingBottom="4dp">
 
     <TextView
+        android:id="@+id/chatDateDivider"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="8dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone" />
+
+    <TextView
         android:id="@+id/chatUnreadDivider"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -38,6 +47,17 @@
             android:paddingBottom="8dp">
 
             <TextView
+                android:id="@+id/chatSystemLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:gravity="center"
+                android:text="@string/chat_system_notice"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/chatMessageQuote"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -57,6 +77,31 @@
                 android:layout_height="wrap_content"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="15sp" />
+
+            <LinearLayout
+                android:id="@+id/chatMessageCodeBlocks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/chatAttachmentThumbnail"
+                android:layout_width="144dp"
+                android:layout_height="96dp"
+                android:layout_marginEnd="8dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="@string/attachment_image"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/chatAttachmentUnavailable"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/attachment_unavailable"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/chatMessageTime"

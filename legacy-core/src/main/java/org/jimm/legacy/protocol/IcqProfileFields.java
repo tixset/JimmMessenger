@@ -2,9 +2,6 @@ package org.jimm.legacy.protocol;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -21,7 +18,6 @@ public final class IcqProfileFields {
         ABOUT, INTERESTS, PAST, ORGANIZATIONS, WEB_CENTER, EDIT_EMAILS, EDIT_INTERESTS, EDIT_PAST
     }
 
-    private static final Charset LEGACY_TEXT = Charset.forName("windows-1251");
 
     private IcqProfileFields() {}
 
@@ -83,7 +79,7 @@ public final class IcqProfileFields {
                         languages.add(language(code));
                     }
                 }
-                put(fields, Field.LANGUAGES, String.join(", ", languages));
+                put(fields, Field.LANGUAGES, languages.stream().collect(java.util.stream.Collectors.joining(", ")));
                 if (data.remaining() >= 8) {
                     word(data); // reserved
                     readFields(data, fields, Field.ORIGIN_CITY, Field.ORIGIN_STATE);
@@ -102,8 +98,8 @@ public final class IcqProfileFields {
                         emails.add(email);
                     }
                 }
-                put(fields, Field.EXTRA_EMAILS, String.join("\n", emails));
-                fields.put(Field.EDIT_EMAILS, String.join("\n", editable));
+                put(fields, Field.EXTRA_EMAILS, emails.stream().collect(java.util.stream.Collectors.joining("\n")));
+                fields.put(Field.EDIT_EMAILS, editable.stream().collect(java.util.stream.Collectors.joining("\n")));
             }
             case 0x00F0 -> readCategories(data, fields, Field.INTERESTS, Field.EDIT_INTERESTS);
             case 0x00FA -> {
@@ -149,8 +145,8 @@ public final class IcqProfileFields {
                 editable.add(code + " | " + text);
             }
         }
-        put(fields, display, String.join("\n", names));
-        if (edit != null) fields.put(edit, String.join("\n", editable));
+        put(fields, display, names.stream().collect(java.util.stream.Collectors.joining("\n")));
+        if (edit != null) fields.put(edit, editable.stream().collect(java.util.stream.Collectors.joining("\n")));
     }
 
     private static String categoryText(int code, String keywords) {
@@ -161,23 +157,15 @@ public final class IcqProfileFields {
         int length = word(data);
         byte[] text = new byte[length];
         data.get(text);
-        if (length > 0 && text[length - 1] == 0) {
-            length--;
-        }
-        ByteBuffer bytes = ByteBuffer.wrap(text, 0, length);
-        try {
-            return StandardCharsets.UTF_8.newDecoder().decode(bytes).toString().trim();
-        } catch (CharacterCodingException ex) {
-            return new String(text, 0, length, LEGACY_TEXT).trim();
-        }
+        return LegacyText.decodeTerminated(text, 0, length).trim();
     }
 
     private static int octet(ByteBuffer data) {
-        return Byte.toUnsignedInt(data.get());
+        return (data.get() & 0xFF);
     }
 
     private static int word(ByteBuffer data) {
-        return Short.toUnsignedInt(data.getShort());
+        return (data.getShort() & 0xFFFF);
     }
 
     private static String number(int value) {

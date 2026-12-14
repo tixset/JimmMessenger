@@ -38,7 +38,7 @@ import org.jimm.legacy.action.AuthorizationAction;
  *  - Stopped explicitly when the user disconnects (ContactListActivity / MainActivity).
  *
  * Responsibilities:
- *  - Holds a WakeLock so Android does not kill the network thread.
+ *  - Uses a brief WakeLock while restoring a connection.
  *  - Monitors the IcqGateway connection state via NetworkDisconnectDelegate.
  *  - On disconnect, performs exponential-backoff re-authorisation + re-connect.
  *  - Shows a persistent notification so Android keeps the process alive.
@@ -47,18 +47,35 @@ public class IcqConnectionService extends Service {
 
     public static final String ACTION_START  = "org.jimm.android.ICQ_CONNECT";
     public static final String ACTION_RECONNECT = "org.jimm.android.ICQ_RECONNECT";
-    public record RetryState(String reason, long deadline, boolean waitingForNetwork, boolean attempting) {}
-    private static volatile RetryState retryState = new RetryState("", 0, false, false);
+    public static final String ACTION_REFRESH_NOTIFICATION = "org.jimm.android.ICQ_REFRESH_NOTIFICATION";
+    public record RetryState(String reason, long deadline, boolean waitingForNetwork, boolean attempting, int attemptNumber) {}
+    private static volatile RetryState retryState = new RetryState("", 0, false, false, 0);
+    private static volatile int retryAttemptNumber;
     public static RetryState retryState() { return retryState; }
 
+    public static void refreshNotification(Context context) {
+        Context app = context.getApplicationContext();
+        try {
+            app.startService(new Intent(app, IcqConnectionService.class).setAction(ACTION_REFRESH_NOTIFICATION));
+        } catch (IllegalStateException | SecurityException ex) {
+            AppLogger.logWarn("SVC", "Android refused the connection notification refresh", ex);
+        }
+    }
+
+    static void showNotificationIfEnabled(Context context) {
+        if (PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean("net_connection_notification", true)) {
+            refreshNotification(context);
+        }
+    }
+
     public static void reconnectNow(Context context) {
-        androidx.core.content.ContextCompat.startForegroundService(context,
-                new Intent(context, IcqConnectionService.class).setAction(ACTION_RECONNECT));
+        startConnectionService(context, ACTION_RECONNECT);
     }
 
     public static final String ACTION_STOP   = "org.jimm.android.ICQ_DISCONNECT";
 
-    private static final String CHANNEL_ID   = "icq_connection";
+    static final String CHANNEL_ID   = "icq_connection";
     private static final int    NOTIF_ID     = 1;
 
     private static final int RECONNECT_DELAY_INITIAL_MS = 5_000;
@@ -69,7 +86,9 @@ public class IcqConnectionService extends Service {
     private ConnectivityManager connectivity;
     private Network defaultNetwork;
     private boolean networkCallbackRegistered;
+    private boolean connectionManagementStarted;
     private boolean manualPending;
+    private boolean waitingForUnmetered;
     private boolean retryOnNewNetwork;
     private final Runnable retryNotification = this::refreshRetryNotification;
     private String disconnectReason = "";
@@ -77,7 +96,8 @@ public class IcqConnectionService extends Service {
     private final Runnable manualReconnect = () -> doReconnect(true);
 
     private void publishRetry(long deadline, boolean waiting, boolean attempting) {
-        retryState = new RetryState(disconnectReason, deadline, waiting, attempting);
+        if (!attempting && wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        retryState = new RetryState(disconnectReason, deadline, waiting, attempting, retryAttemptNumber);
         if (!attempting && !AppState.get(this).isConnected()) {
             ConnectionState.transition(ConnectionState.generation(), waiting ? ConnectionState.Phase.WAITING_NETWORK
                     : deadline > 0 ? ConnectionState.Phase.RETRY_SCHEDULED : ConnectionState.Phase.OFFLINE);
@@ -89,6 +109,7 @@ public class IcqConnectionService extends Service {
                 if (stopping) return;
                 Network old = defaultNetwork;
                 if (network.equals(old)) return;
+                if (old != null) ConnectionState.recordNetworkChange();
                 defaultNetwork = network;
                 if (ConnectionIssue.noNetwork().equals(ConnectionIssue.last())) ConnectionIssue.report(null);
                 reconnectDelayMs = RECONNECT_DELAY_INITIAL_MS;
@@ -97,6 +118,12 @@ public class IcqConnectionService extends Service {
                     closeLostNetworkSession();
                 }
                 scheduleReconnect();
+            });
+        }
+
+        @Override public void onCapabilitiesChanged(Network network, android.net.NetworkCapabilities capabilities) {
+            handler.post(() -> {
+                if (waitingForUnmetered && network.equals(defaultNetwork)) scheduleReconnect();
             });
         }
 
@@ -146,17 +173,22 @@ public class IcqConnectionService extends Service {
             stop(this);
             return START_NOT_STICKY;
         }
+        if (ACTION_REFRESH_NOTIFICATION.equals(action)) {
+            if (!applyConnectionNotificationPreference()) return START_NOT_STICKY;
+            return connectionManagementStarted ? START_STICKY : START_NOT_STICKY;
+        }
 
-        // ACTION_START or system restart
+        if (intent == null && !PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean("net_connection_notification", true)) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        // ACTION_START, ACTION_RECONNECT or system restart
+        connectionManagementStarted = true;
         stopping = false;
         reconnectDelayMs = RECONNECT_DELAY_INITIAL_MS;
         boolean connected = AppState.get(this).isConnected();
-        startForeground(NOTIF_ID, buildNotification(connected ? "Connected" : "Disconnected"));
-
-        if (PreferenceManager.getDefaultSharedPreferences(this).getBoolean("net_keep_conn", true)
-                && wakeLock != null && !wakeLock.isHeld()) {
-            wakeLock.acquire();
-        }
+        if (!applyConnectionNotificationPreference()) return START_NOT_STICKY;
 
         installDisconnectDelegate();
         if (!networkCallbackRegistered) {
@@ -177,6 +209,15 @@ public class IcqConnectionService extends Service {
         }
         AppLogger.log("SVC", "Connection service started");
         return START_STICKY;
+    }
+
+    @Override
+    public void onTimeout(int startId, int foregroundServiceType) {
+        stopping = true;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        disconnectSession(getApplicationContext());
+        AppLogger.logWarn("SVC", "Android timed out the foreground connection service");
     }
 
     @Override
@@ -239,10 +280,10 @@ public class IcqConnectionService extends Service {
         handler.removeCallbacks(manualReconnect);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
         if (!manualPending && !prefs.getBoolean("net_auto_reconnect", true)) {
-            AppLogger.log("SVC", "Auto reconnect disabled — stopping service");
+            AppLogger.log("SVC", "Auto reconnect disabled; keeping the session offline");
             publishRetry(0, false, false);
             updateNotification("Disconnected");
-            stopSelf();
+            if (!prefs.getBoolean("net_connection_notification", true)) stopSelf();
             return;
         }
 
@@ -251,6 +292,7 @@ public class IcqConnectionService extends Service {
             updateNotification("Waiting for network");
             return;
         }
+        if (waitForAllowedNetwork(manualPending)) return;
         if (retryOnNewNetwork) {
             doReconnect(manualPending);
             return;
@@ -260,6 +302,15 @@ public class IcqConnectionService extends Service {
         AppLogger.log("SVC", "Scheduling reconnect in " + reconnectDelayMs + " ms");
         handler.postDelayed(manualPending ? manualReconnect : reconnect, reconnectDelayMs);
         reconnectDelayMs = Math.min(reconnectDelayMs * 2, RECONNECT_DELAY_MAX_MS);
+    }
+
+    private boolean waitForAllowedNetwork(boolean manual) {
+        waitingForUnmetered = !manual && !ConnectionSettings.automaticAllowed(this);
+        if (waitingForUnmetered) {
+            publishRetry(0, true, false);
+            updateNotification(JimmApp.localizedContext(this).getString(R.string.wait_unmetered));
+        }
+        return waitingForUnmetered;
     }
 
     private void doReconnect(boolean manual) {
@@ -279,8 +330,10 @@ public class IcqConnectionService extends Service {
             updateNotification("Waiting for network");
             return;
         }
+        if (waitForAllowedNetwork(manual || manualPending)) return;
         retryOnNewNetwork = false;
         manualAttempt = manual || manualPending;
+        if (!manualAttempt) retryAttemptNumber++; else retryAttemptNumber = 0;
         manualPending = false;
 
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
@@ -320,6 +373,10 @@ public class IcqConnectionService extends Service {
             return;
         }
 
+        if (prefs.getBoolean("net_keep_conn", true) && wakeLock != null && !wakeLock.isHeld()) {
+            long handshakeBudget = (long) settings.authorizationTimeoutMs() + settings.bosTimeoutMs();
+            wakeLock.acquire(Math.min(handshakeBudget, 30_000L));
+        }
         reconnecting = true;
         long attempt = ConnectionState.begin(settings.server() + ":" + settings.port(), settings.secureLogin());
         activeAttempt = attempt;
@@ -327,7 +384,20 @@ public class IcqConnectionService extends Service {
         AppLogger.log("SVC", "Reconnect attempt: uin=" + uin + " server=" + settings.server() + ":" + settings.port());
         updateNotification("Reconnecting…");
 
-        LegacyIcqSession session = new LegacyIcqSession(new FlapSocketTransport(proxy));
+        boolean preferTls = OscarTls.preferred(prefs);
+        new Thread(() -> {
+            boolean oscarTls = OscarTls.useTls(preferTls,
+                    new OscarTls.Route(new ConnectionSettings.Endpoint(settings.server(), settings.port()), proxy));
+            handler.post(() -> {
+                if (stopping || !ConnectionState.isCurrent(attempt)) return;
+                startAuthorization(settings, proxy, uin, password, attempt, oscarTls);
+            });
+        }, "reconnect-tls-check").start();
+    }
+
+    private void startAuthorization(ConnectionSettings settings, ProxyTunnel proxy, String uin, String password,
+                                    long attempt, boolean oscarTls) {
+        LegacyIcqSession session = new LegacyIcqSession(new FlapSocketTransport(proxy, oscarTls));
         AuthorizationAction auth = new AuthorizationAction(session, settings.server(), settings.port(),
                 uin, password, settings.authorizationTimeoutMs(), settings.secureLogin());
 
@@ -352,7 +422,7 @@ public class IcqConnectionService extends Service {
                                 return;
                             }
                             if (!gateway.isConnected()) {
-                                gateway.startMainSession(cookie, uin, settings.bosTimeoutMs(), proxy, attempt);
+                                gateway.startMainSession(cookie, uin, settings.bosTimeoutMs(), proxy, attempt, oscarTls);
                             }
                             if (activeAttempt != attempt || !ConnectionState.isCurrent(attempt)) return;
                             AppLogger.log("SVC", "Reconnected successfully");
@@ -361,15 +431,14 @@ public class IcqConnectionService extends Service {
                                         || !AppState.get(IcqConnectionService.this).isConnected()) return;
                                 reconnecting = false;
                                 reconnectDelayMs = RECONNECT_DELAY_INITIAL_MS;
+                                retryAttemptNumber = 0;
                                 disconnectReason = "";
                                 ConnectionIssue.report(null);
                                 publishRetry(0, false, false);
                                 updateNotification("Connected");
+                                refreshRetryNotification();
                                 installDisconnectDelegate();
-                                // Notify any open ContactListActivity so it can refresh UI
-                                IcqGateway.ContactStatusDelegate d =
-                                        IcqGateway.peekContactStatusDelegate();
-                                if (d != null) d.onStatusChanged("");
+                                gateway.publishPresence("");
                             });
                         } catch (Exception ex) {
                             if (activeAttempt != attempt) return;
@@ -400,8 +469,13 @@ public class IcqConnectionService extends Service {
         if (stopping) return;
         reconnecting = false;
         disconnectReason = reason == null || reason.trim().isEmpty() ? "Reconnect failed" : reason;
-        ConnectionIssue.report(ConnectionIssue.classify(this, error));
-        ConnectionState.transition(activeAttempt, ConnectionState.Phase.OFFLINE);
+        ConnectionIssue issue = ConnectionIssue.classify(this, error);
+        ConnectionIssue.report(issue);
+        if (activeAttempt != 0) ConnectionState.transition(activeAttempt, ConnectionState.Phase.OFFLINE);
+        publishRetry(0, false, false);
+        updateNotification("Disconnected");
+        manualPending = false;
+        AppLogger.logError("SVC", "Connection attempt failed; scheduling reconnect", error);
         scheduleReconnect();
     }
 
@@ -420,6 +494,30 @@ public class IcqConnectionService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }
+    }
+
+    private boolean applyConnectionNotificationPreference() {
+        boolean show = PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean("net_connection_notification", true);
+        if (show) {
+            try {
+                startForeground(NOTIF_ID, buildNotification(ConnectionState.phase().text(JimmApp.localizedContext(this))));
+            } catch (IllegalStateException | SecurityException ex) {
+                stopping = true;
+                stopSelf();
+                AppLogger.logWarn("SVC", "Android refused foreground mode for the connection service", ex);
+                return false;
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.cancel(NOTIF_ID);
+        }
+        return true;
     }
 
     private String notificationStatus(String text) {
@@ -444,7 +542,8 @@ public class IcqConnectionService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, connected ? 0 : 2, tapIntent, piFlags);
 
         Intent stopIntent = new Intent(this, IcqConnectionService.class);
-        stopIntent.setAction(ACTION_STOP);
+        boolean offline = ConnectionState.phase() == ConnectionState.Phase.OFFLINE;
+        stopIntent.setAction(offline ? ACTION_RECONNECT : ACTION_STOP);
         PendingIntent piStop = PendingIntent.getService(this, 1, stopIntent, piFlags);
 
         Notification.Builder builder;
@@ -455,23 +554,32 @@ public class IcqConnectionService extends Service {
             builder = new Notification.Builder(this);
         }
 
-        final boolean isConnecting = reconnecting
-            || retryState.deadline() > 0;
-
+        ConnectionState.Phase phase = ConnectionState.phase();
+        boolean connecting = phase == ConnectionState.Phase.AUTHORIZING
+                || phase == ConnectionState.Phase.OPENING_SESSION
+                || phase == ConnectionState.Phase.RETRY_SCHEDULED
+                || phase == ConnectionState.Phase.WAITING_NETWORK
+                || reconnecting;
         String status = notificationStatus(statusText);
         String description = issue == null ? status : issue.text(JimmApp.localizedContext(this));
         if (issue != null && !description.equals(status)) {
             builder.setStyle(new Notification.BigTextStyle().bigText(description + "\n" + status));
         }
-        builder.setSmallIcon(isConnecting ? R.drawable.ic_status_connecting : R.drawable.ic_status_online)
+        int statusIcon = connected ? R.drawable.ic_status_notification_online
+                : connecting ? R.drawable.ic_status_notification_connecting
+                : R.drawable.ic_status_notification_offline;
+        builder.setSmallIcon(statusIcon)
+                .setOnlyAlertOnce(true)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText(description)
+                .setContentText(status)
                 .setOngoing(true)
                 .setContentIntent(pi)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, JimmApp.localizedContext(this).getString(R.string.ui_disconnect), piStop);
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                        JimmApp.localizedContext(this).getString(offline ? R.string.ui_connect : R.string.ui_disconnect), piStop);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            builder.setCategory(Notification.CATEGORY_SERVICE);
+        builder.setCategory(Notification.CATEGORY_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
 
         return builder.build();
@@ -484,7 +592,11 @@ public class IcqConnectionService extends Service {
         var phase = ConnectionState.phase();
         Context localized = JimmApp.localizedContext(this);
         long deadline = retryState.deadline();
-        if (phase == ConnectionState.Phase.RETRY_SCHEDULED && deadline > 0) {
+        if (phase == ConnectionState.Phase.WAITING_NETWORK && waitingForUnmetered) {
+            updateNotification(localized.getString(R.string.wait_unmetered));
+        } else if (phase == ConnectionState.Phase.CONNECTED) {
+            updateNotification("Connected");
+        } else if (phase == ConnectionState.Phase.RETRY_SCHEDULED && deadline > 0) {
             long remaining = deadline - android.os.SystemClock.elapsedRealtime();
             updateNotification(localized.getString(R.string.connect_next_attempt, Math.max(0, (remaining + 999) / 1000)));
             if (remaining > 0) handler.postDelayed(retryNotification, 1000);
@@ -494,6 +606,13 @@ public class IcqConnectionService extends Service {
     }
 
     private void updateNotification(String statusText) {
+        boolean show = PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean("net_connection_notification", true);
+        if (!show) {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(NOTIF_ID);
+            return;
+        }
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
             nm.notify(NOTIF_ID, buildNotification(statusText));
@@ -507,30 +626,48 @@ public class IcqConnectionService extends Service {
     /** Start the connection service if net_keep_conn preference is enabled. */
     public static void startIfEnabled(Context ctx) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(ctx);
-        if (!prefs.getBoolean("net_keep_conn", true) && !prefs.getBoolean("net_auto_reconnect", true)) {
-            AppLogger.log("SVC", "Keep connection and auto reconnect disabled");
+        if (!prefs.getBoolean("net_keep_conn", true) && !prefs.getBoolean("net_auto_reconnect", true)
+                && !prefs.getBoolean("net_connection_notification", true)) {
+            AppLogger.log("SVC", "Background connection features disabled");
             return;
         }
-        Intent intent = new Intent(ctx, IcqConnectionService.class);
-        intent.setAction(ACTION_START);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ctx.startForegroundService(intent);
-        } else {
-            ctx.startService(intent);
-        }
+        startConnectionService(ctx, ACTION_START);
         AppLogger.log("SVC", "Connection service start requested");
+    }
+
+    private static void startConnectionService(Context ctx, String action) {
+        Intent intent = new Intent(ctx, IcqConnectionService.class).setAction(action);
+        boolean show = PreferenceManager.getDefaultSharedPreferences(ctx)
+                .getBoolean("net_connection_notification", true);
+        try {
+            if (show && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(intent);
+            } else {
+                ctx.startService(intent);
+            }
+        } catch (IllegalStateException | SecurityException ex) {
+            AppLogger.logWarn("SVC", "Android refused to start the connection service", ex);
+        }
     }
 
     /** Unconditionally stop the connection service. */
     public static void stop(Context ctx) {
+        Context app = ctx.getApplicationContext();
+        disconnectSession(app);
+        app.stopService(new Intent(app, IcqConnectionService.class));
+        AppLogger.log("SVC", "Connection service stop requested");
+    }
+
+    private static void disconnectSession(Context app) {
         long attempt = ConnectionState.generation();
         long stopped = ConnectionState.invalidateCurrent();
-        retryState = new RetryState("", 0, false, false);
+        retryAttemptNumber = 0;
+        retryState = new RetryState("", 0, false, false, 0);
         ConnectionIssue.report(null);
-        Context app = ctx.getApplicationContext();
-        IcqGateway.get(app).cancelOpeningSession(attempt);
-        app.stopService(new Intent(app, IcqConnectionService.class));
-        new Thread(() -> IcqGateway.get(app).stopMainSession(stopped), "stop-icq").start();
-        AppLogger.log("SVC", "Connection service stop requested");
+        new Thread(() -> {
+            IcqGateway gateway = IcqGateway.get(app);
+            gateway.cancelOpeningSession(attempt);
+            gateway.stopMainSession(stopped);
+        }, "stop-icq").start();
     }
 }

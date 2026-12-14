@@ -29,6 +29,9 @@
         app:summary="@string/notification_preview_summary" app:defaultValue="full"
         app:entries="@array/notification_preview_entries" app:entryValues="@array/notification_preview_values" />
 
+    <Preference app:key="notif_android_settings" app:title="@string/notification_android_settings"
+        app:summary="@string/notification_android_settings_summary" />
+
     <PreferenceCategory app:title="@string/quiet_hours_title">
         <SwitchPreferenceCompat app:key="notif_quiet_hours" app:title="@string/quiet_hours_title"
             app:summary="@string/quiet_hours_summary" app:defaultValue="false" />

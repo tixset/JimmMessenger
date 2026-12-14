@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="jimm_downloads" path="Download/Jimm/" />
+    <cache-path name="log_clipboard" path="log-clipboard/" />
+    <cache-path name="shared_attachments" path="shared-attachments/" />
+</paths>

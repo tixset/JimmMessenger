@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="icq_interests_categories">
+        <item>50-е годы</item>
+        <item>60-е годы</item>
+        <item>70-е годы</item>
+        <item>80-е годы</item>
+        <item>Искусство</item>
+        <item>Астрономия</item>
+        <item>Аудио и видео</item>
+        <item>Бизнес</item>
+        <item>Бизнес-услуги</item>
+        <item>Автомобили</item>
+        <item>Фанаты знаменитостей</item>
+        <item>Одежда и мода</item>
+        <item>Коллекции</item>
+        <item>Компьютеры</item>
+        <item>Культура</item>
+        <item>Экология</item>
+        <item>Развлечения</item>
+        <item>Финансы и корпорации</item>
+        <item>Фитнес</item>
+        <item>Красота и здоровье</item>
+        <item>Любимые занятия</item>
+        <item>Товары для дома</item>
+        <item>Автоматизация в быту</item>
+        <item>Игры</item>
+        <item>Государство и власть</item>
+        <item>ICQ - Справка</item>
+        <item>Интернет</item>
+        <item>Стиль жизни</item>
+        <item>Каталог для заказа товаров по почте</item>
+        <item>Медиа</item>
+        <item>Кино и телевидение</item>
+        <item>Музыка</item>
+        <item>Мистицизм</item>
+        <item>Новости и СМИ</item>
+        <item>Занятия на свежем воздухе</item>
+        <item>Воспитание детей</item>
+        <item>Вечеринки</item>
+        <item>Домашние животные</item>
+        <item>Издательское дело</item>
+        <item>Религия</item>
+        <item>Магазины</item>
+        <item>Наука и техника</item>
+        <item>Профессии и ремесла</item>
+        <item>Общественные науки</item>
+        <item>Космос</item>
+        <item>Физкультура и спорт </item>
+        <item>Виды спорта</item>
+        <item>Путешествия</item>
+        <item>Веб-дизайн</item>
+        <item>Женщины</item>
+    </string-array>
+    <string-array name="icq_past_categories">
+        <item>Начальная школа</item>
+        <item>Средняя школа</item>
+        <item>Колледж</item>
+        <item>Университет</item>
+        <item>Вооруженные силы</item>
+        <item>Бывшее место работы</item>
+        <item>Бывшая организация</item>
+        <item>Прочее</item>
+    </string-array>
+</resources>

@@ -4,6 +4,11 @@
 
     <PreferenceCategory app:title="@string/ui_appearance">
 
+        <ListPreference app:key="ui_startup_screen"
+            app:title="@string/startup_screen"
+            app:defaultValue="contacts"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat app:key="ui_quick_navigation"
             app:title="@string/quick_navigation"
             app:summary="@string/quick_navigation_summary"
@@ -28,6 +33,10 @@
         <SwitchPreferenceCompat app:key="ui_auto_status"
             app:title="@string/auto_status" app:summary="@string/auto_status_summary" app:defaultValue="false" />
 
+        <ListPreference app:key="ui_auto_status_delay" app:title="@string/away_delay"
+            app:entries="@array/away_delay_entries" app:entryValues="@array/away_delay_values"
+            app:defaultValue="5" app:dependency="ui_auto_status" app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             app:key="ui_date_splash"
         app:summary="@string/summary_splash_date"
@@ -43,6 +52,9 @@
         app:summary="@string/summary_contact_groups"
             app:title="@string/ui_contact_groups"
             app:defaultValue="false" />
+
+        <SwitchPreferenceCompat app:key="ui_group_counters" app:title="@string/group_counters"
+            app:summary="@string/group_counters_summary" app:defaultValue="true" />
 
         <SwitchPreferenceCompat
             app:key="ui_hide_offline"
@@ -69,15 +81,23 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/conversations_title">
+        <SwitchPreferenceCompat app:key="ui_unarchive_on_message" app:title="@string/unarchive_on_message"
+            app:summary="@string/unarchive_on_message_summary" app:defaultValue="true" />
+
         <SwitchPreferenceCompat app:key="ui_show_conversations"
             app:title="@string/show_conversations"
             app:summary="@string/show_conversations_summary"
             app:defaultValue="true" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/ui_chat">
+    <PreferenceCategory app:key="chat_appearance_options" app:title="@string/ui_chat">
         <SwitchPreferenceCompat app:key="ui_enter_sends" app:title="@string/chat_enter_sends"
             app:summary="@string/chat_enter_sends_summary" app:defaultValue="false" />
+
+        <ListPreference app:key="ui_smile_set"
+            app:title="@string/ui_smile_set" app:dialogTitle="@string/ui_smile_set"
+            app:entries="@array/ui_smile_set_entries" app:entryValues="@array/ui_smile_set_values"
+            app:defaultValue="classic" />
 
         <ListPreference app:key="ui_chat_texture"
             app:title="@string/chat_texture" app:dialogTitle="@string/chat_texture"

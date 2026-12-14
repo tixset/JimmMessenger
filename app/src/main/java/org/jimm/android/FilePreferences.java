@@ -17,6 +17,35 @@ public final class FilePreferences {
         return PreferenceManager.getDefaultSharedPreferences(context).getBoolean(RECEIVE, true);
     }
 
+    static final String WARN_METERED = "files_warn_metered";
+    static final String WARN_SIZE = "files_warn_size";
+    static final String DEFAULT_WARN_MIB = "10";
+
+    static boolean shouldWarn(Context context, long bytes) {
+        var prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        if (!prefs.getBoolean(WARN_METERED, false)) return false;
+        int threshold;
+        try { threshold = Integer.parseInt(prefs.getString(WARN_SIZE, DEFAULT_WARN_MIB)); }
+        catch (NumberFormatException ex) { threshold = 10; }
+        var manager = context.getSystemService(android.net.ConnectivityManager.class);
+        return (bytes < 0 || bytes >= threshold * 1_048_576L) && manager != null
+                && manager.getActiveNetwork() != null && manager.isActiveNetworkMetered();
+    }
+
+    static void confirmMetered(androidx.appcompat.app.AppCompatActivity activity, long bytes,
+                               Runnable proceed, Runnable cancel) {
+        if (!shouldWarn(activity, bytes)) {
+            proceed.run();
+            return;
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.files_metered_warning)
+                .setMessage(R.string.files_metered_confirm)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> proceed.run())
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> cancel.run())
+                .setOnCancelListener(dialog -> cancel.run()).show();
+    }
+
     public static Uri folder(Context context) {
         String value = PreferenceManager.getDefaultSharedPreferences(context).getString(FOLDER, "");
         return value.isEmpty() ? null : Uri.parse(value);

@@ -29,12 +29,32 @@ public final class ConnectionState {
         ContactSync(int label) { this.label = label; }
     }
 
+    private static volatile long connectedSinceMs;
+    private static volatile int disconnectCount;
+    private static volatile long lastConnectedDurationMs;
+
+    public static long connectedSinceMs() { return connectedSinceMs; }
+    public static int disconnectCount() { return disconnectCount; }
+    public static long lastConnectedDurationMs() { return lastConnectedDurationMs; }
+
     public enum TimeoutStage {
         AUTHORIZATION(R.string.connect_state_authorization), BOS(R.string.connect_state_bos);
         private final int label;
         public String text(Context context) { return label == 0 ? "" : context.getString(label); }
         TimeoutStage(int label) { this.label = label; }
     }
+
+    public record Timings(long tcpMs, long flapMs, long authMs, long bosMs) {}
+    private static volatile Timings timings = new Timings(0, 0, 0, 0);
+    private static volatile long attemptStartedMs;
+    private static volatile long tcpStartedMs;
+    private static volatile long flapStartedMs;
+    private static volatile long authStartedMs;
+    private static volatile int networkChanges;
+
+    public static Timings timings() { return timings; }
+    public static int networkChanges() { return networkChanges; }
+    public static synchronized void recordNetworkChange() { networkChanges++; notifyListeners(); }
 
     private static volatile TimeoutStage lastTimeout;
     public static TimeoutStage lastTimeout() { return lastTimeout; }
@@ -60,6 +80,11 @@ public final class ConnectionState {
 
     public static synchronized long begin(String loginServer, boolean secureLogin) {
         long token = begin();
+        attemptStartedMs = android.os.SystemClock.elapsedRealtime();
+        tcpStartedMs = attemptStartedMs;
+        flapStartedMs = attemptStartedMs;
+        authStartedMs = attemptStartedMs;
+        timings = new Timings(0, 0, 0, 0);
         serverDetails = new ServerDetails(loginServer, "", secureLogin ? "MD5" : "Legacy",
                 "Opening the authorization connection", java.util.Collections.emptyMap(), false);
         return token;
@@ -67,6 +92,17 @@ public final class ConnectionState {
 
     public static synchronized void signInStep(long token, String step) {
         if (token != attempt || phase != Phase.AUTHORIZING || step == null || step.isEmpty()) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        String lower = step.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("sending client hello") || lower.contains("server hello")) {
+            flapStartedMs = now;
+            timings = new Timings(Math.max(0, flapStartedMs - tcpStartedMs), timings.flapMs(), timings.authMs(), timings.bosMs());
+        } else if (lower.contains("auth key") || lower.contains("authenticat") || lower.contains("credential")) {
+            authStartedMs = now;
+            timings = new Timings(timings.tcpMs(), Math.max(0, authStartedMs - flapStartedMs), timings.authMs(), timings.bosMs());
+        } else if (lower.contains("opening socket") || lower.contains("socket")) {
+            tcpStartedMs = now;
+        }
         var current = serverDetails;
         serverDetails = new ServerDetails(current.loginServer(), current.bosServer(), current.loginMode(),
                 step, current.services(), current.advertised());
@@ -74,6 +110,8 @@ public final class ConnectionState {
 
     public static synchronized void openingBos(long token, String server) {
         if (token != attempt) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        timings = new Timings(timings.tcpMs(), timings.flapMs(), Math.max(0, now - authStartedMs), 0);
         var current = serverDetails;
         serverDetails = new ServerDetails(current.loginServer(), server, current.loginMode(),
                 "Opening the BOS session", current.services(), current.advertised());
@@ -87,8 +125,8 @@ public final class ConnectionState {
         java.util.Map<Integer, Integer> services = new java.util.TreeMap<>(current.services());
         java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(payload);
         while (bytes.remaining() >= stride) {
-            int family = Short.toUnsignedInt(bytes.getShort());
-            int version = includesVersions ? Short.toUnsignedInt(bytes.getShort()) : services.getOrDefault(family, 0);
+            int family = (bytes.getShort() & 0xFFFF);
+            int version = includesVersions ? (bytes.getShort() & 0xFFFF) : services.getOrDefault(family, 0);
             if (family != 0) services.put(family, version);
         }
         serverDetails = new ServerDetails(current.loginServer(), current.bosServer(), current.loginMode(),
@@ -134,10 +172,17 @@ public final class ConnectionState {
     public static synchronized boolean transition(long token, Phase next) {
         if (token != attempt) return false;
         if (next == Phase.CONNECTED) {
+            if (phase != Phase.CONNECTED) connectedSinceMs = android.os.SystemClock.elapsedRealtime();
             lastTimeout = null;
+            long now = android.os.SystemClock.elapsedRealtime();
+            timings = new Timings(timings.tcpMs(), timings.flapMs(), timings.authMs(), Math.max(0, now - attemptStartedMs - timings.tcpMs() - timings.flapMs() - timings.authMs()));
             var current = serverDetails;
             serverDetails = new ServerDetails(current.loginServer(), current.bosServer(), current.loginMode(),
                     "BOS session opened", current.services(), current.advertised());
+        }
+        if (next == Phase.OFFLINE && phase == Phase.CONNECTED && connectedSinceMs > 0) {
+            lastConnectedDurationMs = Math.max(0, android.os.SystemClock.elapsedRealtime() - connectedSinceMs);
+            disconnectCount++;
         }
         set(next);
         return true;

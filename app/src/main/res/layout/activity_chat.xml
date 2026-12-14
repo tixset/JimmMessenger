@@ -38,6 +38,24 @@
             android:maxLines="1" />
 
         <ImageView
+            android:id="@+id/chatMutedIcon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/chat_notifications_muted"
+            android:src="@drawable/ic_notification_muted"
+            app:tint="?attr/headerContentColor"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/chatUnreadBadge"
+            style="@style/Jimm.UnreadBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:visibility="gone" />
+
+        <ImageView
             android:id="@+id/chatPresenceIcon"
             android:layout_width="20dp"
             android:layout_height="20dp"
@@ -54,6 +72,17 @@
             android:visibility="gone" />
 
         <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/chatGroupManageButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:tint="?attr/headerContentColor"
+            app:srcCompat="@drawable/ic_menu_settings"
+            android:scaleType="center"
+            android:contentDescription="@string/group_manage"
+            android:visibility="gone" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/chatMenuButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -64,6 +93,19 @@
             android:scaleType="center"
             android:contentDescription="@string/ui_chat_menu" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/chatStatusNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="6dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/chatTypingIndicator"

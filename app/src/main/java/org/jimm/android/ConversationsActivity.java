@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.ListView;
 import android.widget.ArrayAdapter;
-import android.widget.ImageView;
 import org.jimm.android.ui.ContactStatusIcons;
 import android.widget.TextView;
 
@@ -42,7 +41,7 @@ public final class ConversationsActivity extends AppCompatActivity {
     private record Row(String peer, ChatMessage latest, String draft, int unread) {
         long time() { return latest == null ? 0 : latest.getTimestamp(); }
     }
-    private record DisplayRow(String title, String preview, ContactStatusIcons.Status status) {}
+    private record DisplayRow(String peer, String title, String preview, ContactStatusIcons.Status status, boolean group, int unread) {}
 
     private boolean blinkOn;
     private final Runnable blink = new Runnable() {
@@ -51,8 +50,11 @@ public final class ConversationsActivity extends AppCompatActivity {
             blinkOn = !blinkOn;
             for (int i = 0; i < list.getChildCount(); i++) {
                 View row = list.getChildAt(i);
-                if (row.getTag() instanceof DisplayRow item && item.status().blinking()) {
-                    ContactStatusIcons.bindPresence(row.findViewById(R.id.menuItemIcon), item.status(), blinkOn);
+                if (row.getTag() instanceof DisplayRow item) {
+                    if (item.status().blinking()) {
+                        ContactStatusIcons.bindPresence(row.findViewById(R.id.menuItemIcon), item.status(), blinkOn);
+                    }
+                    bindMuteIcon(row, item.peer());
                 }
             }
             list.postDelayed(this, 600);
@@ -62,7 +64,11 @@ public final class ConversationsActivity extends AppCompatActivity {
     private final Runnable refreshAfterEvent = () -> {
         if (active) refresh();
     };
-    private IcqGateway.ContactStatusDelegate presenceUpdates;
+    private void bindMuteIcon(View row, String peer) {
+        row.findViewById(R.id.conversationMutedIcon).setVisibility(
+                ChatNotifications.isMuted(this, peer) ? View.VISIBLE : View.GONE);
+    }
+
     private void scheduleRefresh() {
         if (!active) return;
         list.removeCallbacks(refreshAfterEvent);
@@ -93,14 +99,22 @@ public final class ConversationsActivity extends AppCompatActivity {
         menu.setVisibility(View.VISIBLE);
         menu.setOnClickListener(anchor -> {
             var popup = new androidx.appcompat.widget.PopupMenu(this, anchor);
-            popup.getMenu().add(0, R.string.ui_search_messages, 0, R.string.ui_search_messages).setIcon(R.drawable.ic_menu_search_user)
+            popup.getMenu().add(0, R.string.message_history_tools, 0, R.string.message_history_tools).setIcon(R.drawable.ic_menu_search_user)
                     .setOnMenuItemClickListener(item -> {
                         startActivity(new Intent(this, MessageSearchActivity.class));
                         return true;
                     });
-            popup.getMenu().add(0, R.string.chat_bookmarks, 0, R.string.chat_bookmarks).setIcon(R.drawable.ic_chat_bookmark)
+            popup.getMenu().add(0, R.string.group_create, 0, R.string.group_create)
+                    .setIcon(R.drawable.ic_plus)
                     .setOnMenuItemClickListener(item -> {
-                        startActivity(new Intent(this, MessageBookmarksActivity.class));
+                        startActivity(new Intent(this, GroupChatActivity.class)
+                                .putExtra(GroupChatActivity.EXTRA_CREATE, true));
+                        return true;
+                    });
+            popup.getMenu().add(0, R.string.group_join, 0, R.string.group_join)
+                    .setIcon(R.drawable.ic_contact_groups_enabled)
+                    .setOnMenuItemClickListener(item -> {
+                        GroupChatActivity.showJoinDialog(this);
                         return true;
                     });
             org.jimm.android.ui.PopupMenuIcons.show(popup, anchor);
@@ -144,9 +158,7 @@ public final class ConversationsActivity extends AppCompatActivity {
             return;
         }
         active = true;
-        IcqGateway.setIncomingMessageDelegate(peer -> runOnUiThread(this::scheduleRefresh));
-        presenceUpdates = peer -> runOnUiThread(this::scheduleRefresh);
-        IcqGateway.setContactStatusDelegate(presenceUpdates);
+        IcqGateway.observeUi(this, peer -> scheduleRefresh(), peer -> scheduleRefresh());
         org.jimm.android.state.ConnectionState.observe(refreshAfterEvent);
         refresh();
         list.post(blink);
@@ -159,8 +171,7 @@ public final class ConversationsActivity extends AppCompatActivity {
         list.removeCallbacks(refreshAfterEvent);
         list.removeCallbacks(blink);
         org.jimm.android.state.ConnectionState.remove(refreshAfterEvent);
-        if (IcqGateway.peekContactStatusDelegate() == presenceUpdates) IcqGateway.setContactStatusDelegate(null);
-        IcqGateway.setIncomingMessageDelegate(null);
+        IcqGateway.removeUiObserver(this);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -181,16 +192,20 @@ public final class ConversationsActivity extends AppCompatActivity {
         var latest = new java.util.HashMap<String, ChatMessage>();
         for (ChatMessage message : state.latestConversations()) latest.put(message.getContactUin(), message);
         var drafts = new java.util.HashMap<String, String>();
-        String prefix = ChatActivity.draftPrefix(prefs, account);
+        String prefix = AccountStore.draftPrefix(this, prefs);
         if (!account.isEmpty()) {
             for (var entry : getSharedPreferences("chat_drafts", MODE_PRIVATE).getAll().entrySet()) {
-                if (entry.getKey().startsWith(prefix) && entry.getValue() instanceof String draft && !draft.isBlank()) {
+                if (entry.getKey().startsWith(prefix) && entry.getValue() instanceof String draft && !draft.chars().allMatch(Character::isWhitespace)) {
                     drafts.put(entry.getKey().substring(prefix.length()), draft);
                 }
             }
         }
         var counts = state.unreadCounts();
         var peers = new java.util.HashSet<>(latest.keySet());
+        var groups = new org.jimm.android.net.GroupChats(this, scope);
+        for (String group : groups.groups()) {
+            if (!groups.closed(group)) peers.add(group);
+        }
         peers.addAll(drafts.keySet());
         var gateway = IcqGateway.get(this);
         if (filter == ALL) {
@@ -211,14 +226,15 @@ public final class ConversationsActivity extends AppCompatActivity {
         for (Row row : rows) {
             String name = displayName(row.peer());
             if (isPinned(row.peer())) name = getString(R.string.conversation_pinned_name, name);
-            if (row.unread() > 0) name = getString(R.string.conversation_unread_count, name, row.unread());
+            boolean group = groups.contains(row.peer());
             String preview = row.draft() != null ? getString(R.string.conversation_draft, row.draft())
-                    : row.latest() == null ? getString(R.string.chat_peer_typing) : row.latest().getText();
+                    : row.latest() == null ? getString(group ? R.string.conversation_group_empty : R.string.chat_peer_typing)
+                    : groups.displayText(this, row.latest());
             String timestamp = row.latest() == null ? "" : time.format(new Date(row.time())) + " · ";
             Contact contact = state.findContact(row.peer());
-            labels.add(new DisplayRow(name, timestamp + preview.replaceAll("\\s+", " "),
+            labels.add(new DisplayRow(row.peer(), name, timestamp + preview.replaceAll("\\s+", " "),
                     ContactStatusIcons.Status.from(contact, row.unread() > 0,
-                            gateway.typingPresenceActive(row.peer()))));
+                            gateway.typingPresenceActive(row.peer())), group, row.unread()));
         }
         int position = list.getFirstVisiblePosition();
         int offset = list.getChildCount() == 0 ? 0 : list.getChildAt(0).getTop() - list.getPaddingTop();
@@ -228,8 +244,13 @@ public final class ConversationsActivity extends AppCompatActivity {
                 DisplayRow item = getItem(index);
                 view.setTag(item);
                 ((TextView) view.findViewById(android.R.id.text1)).setText(item.title());
-                ((TextView) view.findViewById(android.R.id.text2)).setText(item.preview());
+                ((TextView) view.findViewById(android.R.id.text2)).setText(
+                        org.jimm.android.ui.ChatSmiles.get(ConversationsActivity.this).render(
+                                ConversationsActivity.this, item.preview()));
                 ContactStatusIcons.bind(view, item.status(), blinkOn);
+                bindMuteIcon(view, item.peer());
+                org.jimm.android.ui.UnreadBadge.bind(view.findViewById(R.id.conversationUnreadBadge), item.unread());
+                view.findViewById(R.id.conversationGroupIcon).setVisibility(item.group() ? View.VISIBLE : View.GONE);
                 return view;
             }
         };
@@ -247,8 +268,7 @@ public final class ConversationsActivity extends AppCompatActivity {
     }
 
     private String displayName(String peer) {
-        Contact contact = state.findContact(peer);
-        return Contact.labelWithUin(peer, contact == null ? null : contact.getName());
+        return new org.jimm.android.net.GroupChats(this, scope).label(this, peer);
     }
 
     private boolean isPinned(String peer) {
@@ -259,39 +279,42 @@ public final class ConversationsActivity extends AppCompatActivity {
         startActivity(new Intent(this, ChatActivity.class).putExtra(ChatActivity.EXTRA_CONTACT_UIN, peer));
     }
 
+    private record ConversationAction(MenuEntry entry, Runnable click) {}
+
     private void showActions(String peer) {
         String shownScope = scope;
-        String shownAccount = account;
+        String shownAccount = AccountStore.profile(this);
         boolean pinned = isPinned(peer);
         boolean archived = isArchived(peer);
-        List<MenuEntry> entries = List.of(
-                new MenuEntry(getString(R.string.conversation_open), 0, R.drawable.ic_menu_messages),
-                MenuEntry.separator(),
-                new MenuEntry(getString(pinned ? R.string.conversation_unpin : R.string.conversation_pin),
-                        0, R.drawable.ic_chat_pin),
-                new MenuEntry(ChatNotifications.menuLabel(this, shownAccount, peer),
-                        0, R.drawable.ic_notification),
-                new MenuEntry(getString(archived ? R.string.conversation_unarchive : R.string.conversation_archive_action),
-                        0, R.drawable.ic_chat_files),
-                MenuEntry.separator(),
-                new MenuEntry(getString(R.string.conversation_delete), 0, R.drawable.ic_contact_delete));
+        var actions = new ArrayList<ConversationAction>();
+        actions.add(new ConversationAction(new MenuEntry(getString(R.string.conversation_open), 0,
+                R.drawable.ic_menu_messages), () -> open(peer)));
+        if (new org.jimm.android.net.GroupChats(this, shownScope).contains(peer)) {
+            actions.add(new ConversationAction(new MenuEntry(getString(R.string.group_manage), 0,
+                    R.drawable.ic_menu_settings), () -> startActivity(GroupChatActivity.managementIntent(this, peer))));
+        }
+        actions.add(new ConversationAction(MenuEntry.separator(), null));
+        actions.add(new ConversationAction(new MenuEntry(getString(pinned ? R.string.conversation_unpin
+                : R.string.conversation_pin), 0, R.drawable.ic_chat_pin), () -> {
+            pins.edit().putBoolean(shownScope + "/" + peer, !pinned).apply();
+            refresh();
+        }));
+        actions.add(new ConversationAction(new MenuEntry(ChatNotifications.menuLabel(this, shownAccount, peer),
+                0, R.drawable.ic_notification), () -> ChatNotifications.showMuteOptions(this, shownAccount, peer)));
+        actions.add(new ConversationAction(new MenuEntry(getString(archived ? R.string.conversation_unarchive
+                : R.string.conversation_archive_action), 0, R.drawable.ic_chat_files), () -> {
+            if (archived) archive.edit().remove(shownScope + "/" + peer).apply();
+            else archive.edit().putBoolean(shownScope + "/" + peer, true).apply();
+            refresh();
+        }));
+        actions.add(new ConversationAction(MenuEntry.separator(), null));
+        actions.add(new ConversationAction(new MenuEntry(getString(R.string.conversation_delete), 0,
+                R.drawable.ic_contact_delete), () -> confirmDelete(peer, shownScope)));
+        var entries = actions.stream().map(ConversationAction::entry).collect(java.util.stream.Collectors.toList());
         new MaterialAlertDialogBuilder(this).setTitle(displayName(peer))
                 .setAdapter(new MenuEntryAdapter(this, entries, true), (dialog, position) -> {
-                    if (!shownScope.equals(state.historyScope())) return;
-                    switch (position) {
-                        case 0 -> open(peer);
-                        case 2 -> {
-                            pins.edit().putBoolean(shownScope + "/" + peer, !pinned).apply();
-                            refresh();
-                        }
-                        case 3 -> ChatNotifications.showMuteOptions(this, shownAccount, peer);
-                        case 4 -> {
-                            if (archived) archive.edit().remove(shownScope + "/" + peer).apply();
-                            else archive.edit().putBoolean(shownScope + "/" + peer, true).apply();
-                            refresh();
-                        }
-                        case 6 -> confirmDelete(peer, shownScope);
-                    }
+                    Runnable action = actions.get(position).click();
+                    if (action != null && shownScope.equals(state.historyScope())) action.run();
                 }).show();
     }
 
@@ -305,10 +328,17 @@ public final class ConversationsActivity extends AppCompatActivity {
                         state.save(this);
                     }
                     pins.edit().remove(expectedScope + "/" + peer).apply();
-                    archive.edit().remove(expectedScope + "/" + peer).apply();
+                    var archiveEdit = archive.edit();
+                    var groupChats = new org.jimm.android.net.GroupChats(this, expectedScope);
+                    if (groupChats.contains(peer) && !groupChats.closed(peer)) {
+                        archiveEdit.putBoolean(expectedScope + "/" + peer, true);
+                    } else {
+                        archiveEdit.remove(expectedScope + "/" + peer);
+                    }
+                    archiveEdit.apply();
                     var prefs = PreferenceManager.getDefaultSharedPreferences(this);
                     getSharedPreferences("chat_drafts", MODE_PRIVATE).edit()
-                            .remove(ChatActivity.draftPrefix(prefs, account) + peer).apply();
+                            .remove(AccountStore.draftPrefix(this, prefs) + peer).apply();
                     IcqGateway.clearMessageNotification(this, peer);
                     refresh();
                 })

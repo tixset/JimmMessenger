@@ -101,6 +101,7 @@ public class UserInfoActivity extends AppCompatActivity {
             status.setText(R.string.ui_invalid_icq_number);
             return;
         }
+        if (isGroup()) title.setText(R.string.group_info);
         showProfile(null, null);
         status.setText(R.string.ui_loading_user_details);
         new Thread(this::loadProfile, "user-details").start();
@@ -142,7 +143,7 @@ public class UserInfoActivity extends AppCompatActivity {
                 text.add(section.title() + "\n" + section.content().toString().trim());
             }
         }
-        return String.join("\n\n", text);
+        return text.stream().collect(java.util.stream.Collectors.joining("\n\n"));
     }
 
     private void showMenu(View anchor) {
@@ -159,6 +160,12 @@ public class UserInfoActivity extends AppCompatActivity {
         PopupMenuIcons.show(menu, anchor);
     }
 
+    private boolean isGroup() {
+        return uin != null && org.jimm.android.net.GroupChats.active(this).contains(uin);
+    }
+
+    private long registrationMillis;
+
     private void loadProfile() {
         IcqGateway gateway = IcqGateway.get(this);
         if (!gateway.isConnected()) {
@@ -166,11 +173,20 @@ public class UserInfoActivity extends AppCompatActivity {
             return;
         }
         try {
-            gateway.requestExtendedStatusText(uin, () -> runOnUiThread(() -> {
+            if (!isGroup()) gateway.requestExtendedStatusText(uin, () -> runOnUiThread(() -> {
                 if (!isFinishing() && !isDestroyed()) showProfile(displayedProfile, displayedDirectory);
             }));
         } catch (IOException ex) {
             AppLogger.logWarn("INFO", "Could not request extended status text", ex);
+        }
+        try {
+            gateway.requestRegistrationTime(uin, time -> runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                registrationMillis = time;
+                showProfile(displayedProfile, displayedDirectory);
+            }));
+        } catch (IOException ex) {
+            AppLogger.logWarn("INFO", "Could not request the registration date", ex);
         }
         try {
             gateway.requestUserInfo(uin, this::showResult);
@@ -225,9 +241,19 @@ public class UserInfoActivity extends AppCompatActivity {
         SpannableStringBuilder text = new SpannableStringBuilder();
         sections.clear();
         append(text, getString(R.string.ui_uin), uin);
+        long registered = registrationMillis > 0 ? registrationMillis : contact == null ? 0 : contact.getRegistrationMillis();
+        if (registered > 0) {
+            var date = new java.util.Date(registered);
+            append(text, getString(R.string.profile_registered),
+                    android.text.format.DateFormat.getDateFormat(this).format(date) + " "
+                            + android.text.format.DateFormat.getTimeFormat(this).format(date));
+        } else {
+            append(text, getString(R.string.profile_registered), getString(R.string.profile_registration_unavailable));
+        }
         append(text, getString(R.string.ui_display_name), contact == null ? args.getStringExtra("name") : contact.getName());
-        append(text, getString(R.string.label_nickname), prefer(info.getNick(),
-                directory == null ? args.getStringExtra("nick") : directory.getNick()));
+        String nickname = prefer(info.getNick(), directory == null ? args.getStringExtra("nick") : directory.getNick());
+        if (isGroup()) nickname = prefer(nickname, org.jimm.android.net.GroupChats.active(this).name(uin));
+        append(text, getString(isGroup() ? R.string.group_name : R.string.label_nickname), nickname);
         append(text, getString(R.string.label_name), prefer((info.getFirstName() + " " + info.getLastName()).trim(),
                 directory == null ? args.getStringExtra("fullName") : directory.getName()));
         append(text, getString(R.string.label_email), prefer(info.getEmail(),
@@ -249,7 +275,7 @@ public class UserInfoActivity extends AppCompatActivity {
             }
             appendWithIcon(text, getString(R.string.ui_extended_status), UiStatusLabels.extended(this, contact.getXStatus()),
                     XStatusSpriteProvider.getIconForName(this, contact.getXStatus()));
-            append(text, getString(R.string.label_status_message), contact.getXStatusText());
+            if (!isGroup()) append(text, getString(R.string.label_status_message), contact.getXStatusText());
             append(text, getString(R.string.label_authorized), getString(contact.isAuthorized() ? R.string.label_yes : R.string.label_no));
         }
         boolean birthday = (contact != null && contact.hasBirthdayBalloon())

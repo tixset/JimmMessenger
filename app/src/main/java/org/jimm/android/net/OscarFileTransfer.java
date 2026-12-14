@@ -19,6 +19,7 @@ final class OscarFileTransfer {
             (byte) 0x82, 0x22, 0x44, 0x45, 0x53, 0x54, 0, 0};
     static final int OFFER = 0, CANCEL = 1, ACCEPT = 2;
     static final int PROMPT = 0x0101, ACK = 0x0202, DONE = 0x0204;
+    static final int RESUME = 0x0205, RESUME_REPLY = 0x0106, RESUME_ACK = 0x0207;
     private static final int MAGIC = 0x4F465432;
     static final int INITIAL_CHECKSUM = 0xffff0000;
 
@@ -85,53 +86,75 @@ final class OscarFileTransfer {
     }
 
     static Proposal readProposal(ByteBuffer packet, long cookie) throws IOException {
-        int port = 0;
+        ByteBuffer fields = packet.slice();
+        if (fields.remaining() < 26 || (fields.getShort() & 0xFFFF) != OFFER
+                || fields.getLong() != cookie) throw new IOException("Invalid file proposal header");
+        byte[] capability = new byte[16];
+        fields.get(capability);
+        if (!Arrays.equals(capability, CAPABILITY)) throw new IOException("Invalid file proposal capability");
         int size = -1;
-        byte[] filename = null;
-        java.nio.charset.Charset charset = StandardCharsets.ISO_8859_1;
-        List<InetAddress> addresses = new ArrayList<>();
+        int port = 0;
+        int sequence = 1;
         boolean relay = false;
         InetAddress relayAddress = null;
-        int sequence = 1;
-        while (packet.remaining() >= 4) {
-            int type = Short.toUnsignedInt(packet.getShort());
-            int length = Short.toUnsignedInt(packet.getShort());
-            if (length > packet.remaining()) throw new IOException("Malformed file proposal");
-            byte[] value = new byte[length];
-            packet.get(value);
+        byte[] rawFilename = null;
+        var charset = StandardCharsets.ISO_8859_1;
+        List<InetAddress> addresses = new ArrayList<>();
+        while (fields.hasRemaining()) {
+            if (fields.remaining() < 4) throw new IOException("Truncated file proposal TLV header");
+            int type = fields.getShort() & 0xFFFF;
+            int length = fields.getShort() & 0xFFFF;
+            if (length > fields.remaining()) throw new IOException("Truncated file proposal TLV value");
+            ByteBuffer value = fields.slice();
+            value.limit(length);
+            fields.position(fields.position() + length);
             if ((type == 2 || type == 3 || type == 4) && length == 4) {
-                InetAddress ip = InetAddress.getByAddress(value);
+                byte[] bytes = new byte[4];
+                value.get(bytes);
+                InetAddress ip = InetAddress.getByAddress(bytes);
                 if (isUsable(ip)) {
-                    if (type == 2) relayAddress = ip;
+                    if (type == 2 && relayAddress == null) relayAddress = ip;
                     if (!addresses.contains(ip)) addresses.add(ip);
                 }
-            } else if (type == 5 && length == 2) {
-                port = Short.toUnsignedInt(ByteBuffer.wrap(value).getShort());
+            } else if (type == 5 && (length == 2 || length == 4)) {
+                int candidate = length == 2 ? value.getShort() & 0xFFFF : value.getInt() & 0xFFFF;
+                if (port != 0 && candidate != port) throw new IOException("Conflicting file proposal ports");
+                port = candidate;
             } else if (type == 10 && length == 2) {
-                sequence = Short.toUnsignedInt(ByteBuffer.wrap(value).getShort());
-            } else if (type == 0x10) {
+                sequence = value.getShort() & 0xFFFF;
+            } else if (type == 0x10 && length == 0) {
                 relay = true;
             } else if (type == 0x2711 && length >= 9) {
-                ByteBuffer service = ByteBuffer.wrap(value);
-                if (service.getShort() != 1 || service.getShort() != 1) throw new IOException("Only single files are supported");
-                size = service.getInt();
-                int end = 8;
-                while (end < value.length && value[end] != 0) end++;
-                filename = Arrays.copyOfRange(value, 8, end);
+                if (value.getShort() != 1 || value.getShort() != 1) {
+                    throw new IOException("Only single files are supported");
+                }
+                int candidateSize = value.getInt();
+                byte[] bytes = new byte[value.remaining()];
+                value.get(bytes);
+                int end = 0;
+                while (end < bytes.length && bytes[end] != 0) end++;
+                byte[] candidateName = Arrays.copyOf(bytes, end);
+                if (rawFilename != null && (size != candidateSize || !Arrays.equals(rawFilename, candidateName))) {
+                    throw new IOException("Conflicting file details");
+                }
+                size = candidateSize;
+                rawFilename = candidateName;
             } else if (type == 0x2712 && length > 0) {
-                String encoding = new String(value, StandardCharsets.US_ASCII).replace("\u0000", "").trim();
+                byte[] bytes = new byte[length];
+                value.get(bytes);
+                String encoding = new String(bytes, StandardCharsets.US_ASCII).replace("\u0000", "").trim();
                 if (encoding.equalsIgnoreCase("UTF-8")) charset = StandardCharsets.UTF_8;
-                if (encoding.equalsIgnoreCase("windows-1251")) charset = java.nio.charset.Charset.forName("windows-1251");
+                else if (encoding.equalsIgnoreCase("windows-1251")) charset = java.nio.charset.Charset.forName("windows-1251");
             }
         }
+        String filename = rawFilename == null || rawFilename.length == 0 ? null : new String(rawFilename, charset);
         if (filename == null || size < 0 || port == 0 || sequence == 0
                 || (relay ? relayAddress == null : addresses.isEmpty())) {
             throw new IOException("Unsupported or incomplete file proposal");
         }
-        return new Proposal(cookie, new String(filename, charset), size, port,
+        return new Proposal(cookie, filename, size, port,
                 java.util.Collections.unmodifiableList(addresses), relay ? relayAddress : null, sequence);
     }
-
     static byte[] header(String name, int size, int checksum) {
         boolean ascii = name.chars().allMatch(c -> c < 128);
         byte[] filename = name.getBytes(ascii ? StandardCharsets.US_ASCII : StandardCharsets.UTF_16BE);
@@ -149,10 +172,11 @@ final class OscarFileTransfer {
         return header.array();
     }
 
-    static ByteBuffer readHeader(DataInputStream in, int type) throws IOException {
+    static ByteBuffer readHeader(DataInputStream in, int... acceptedTypes) throws IOException {
         if (in.readInt() != MAGIC) throw new IOException("Invalid OFT2 signature");
         int length = in.readUnsignedShort();
-        if (length < 256 || length > 4096 || in.readUnsignedShort() != type) {
+        int type = in.readUnsignedShort();
+        if (length < 256 || length > 4096 || Arrays.stream(acceptedTypes).noneMatch(value -> value == type)) {
             throw new IOException("Unexpected OFT2 header");
         }
         byte[] header = new byte[length];
@@ -165,7 +189,9 @@ final class OscarFileTransfer {
     static void reply(OutputStream out, ByteBuffer header, int type, long cookie, int size, int checksum)
             throws IOException {
         header.putShort(6, (short) type).putLong(8, cookie);
-        if (type == DONE) header.putInt(60, size).putInt(64, checksum);
+        if (type == DONE || type == RESUME || type == RESUME_REPLY || type == RESUME_ACK) {
+            header.putInt(60, size).putInt(64, checksum);
+        }
         out.write(header.array());
         out.flush();
     }
@@ -180,9 +206,13 @@ final class OscarFileTransfer {
         return sum << 16;
     }
 
-    static int copy(InputStream in, OutputStream out, int size, FileTransferTask task) throws IOException {
-        int sent = 0;
-        int checksum = INITIAL_CHECKSUM;
+    static int prefixChecksum(InputStream in, int size, FileTransferTask task) throws IOException {
+        return copy(in, null, size, 0, INITIAL_CHECKSUM, task);
+    }
+
+    static int copy(InputStream in, OutputStream out, int size, int offset, int checksum,
+                    FileTransferTask task) throws IOException {
+        int sent = offset;
         long lastPercent = -1;
         byte[] buffer = new byte[16384];
         while (sent < size) {
@@ -190,15 +220,14 @@ final class OscarFileTransfer {
             int count = in.read(buffer, 0, Math.min(buffer.length, size - sent));
             if (count < 0) throw new EOFException("File transfer ended early");
             if (count == 0) continue;
-            out.write(buffer, 0, count);
+            if (out != null) out.write(buffer, 0, count);
             checksum = checksum(checksum, sent, buffer, count);
             sent += count;
             long percent = sent * 100L / size;
-            if (percent != lastPercent) task.report(sent, size);
+            if (out != null && percent != lastPercent) task.report(sent, size);
             lastPercent = percent;
         }
-        if (size == 0) task.report(0, 0);
-        out.flush();
+        if (out != null) out.flush();
         return checksum;
     }
 

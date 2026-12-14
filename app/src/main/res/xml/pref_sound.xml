@@ -9,7 +9,7 @@
         <SwitchPreferenceCompat app:key="snd_online" app:title="@string/sound_online_enabled"
             app:summary="@string/sound_online_help" app:defaultValue="true" app:order="0" />
         <SwitchPreferenceCompat app:key="snd_offline" app:title="@string/sound_offline_enabled"
-            app:summary="@string/sound_offline_help" app:defaultValue="true" app:order="2" />
+            app:summary="@string/sound_offline_help" app:defaultValue="true" app:order="3" />
     </PreferenceCategory>
 
     <PreferenceCategory app:key="sound_typing" app:title="@string/settings_typing_sounds">

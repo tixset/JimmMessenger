@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_private_message">Send private message</string>
+    <string name="transfer_options">File transfer options</string>
+    <string name="transfer_clear_list">Clear list</string>
+    <string name="transfer_clear_finished_prompt">Remove completed, failed and cancelled transfers from this list? Active transfers and saved files will be kept.</string>
+    <string name="transfer_remove_active_prompt">Cancel this transfer and remove it from the list?</string>
+    <string name="transfer_open_file">Open file</string>
+    <string name="transfer_open_failed">Could not open this file. It may be unavailable or have no compatible viewer.</string>
+    <string name="remove_list_entry">Remove from list</string>
+    <string name="file_relay_check">Test file relay</string>
+    <string name="account_file_relay_check">Test account file relay</string>
+    <string name="file_relay_check_summary">Check whether the server accepts an OSCAR (ARS) relay request.</string>
+    <string name="file_relay_check_ok">OSCAR file relay verified at %1$s</string>
+    <string name="file_relay_missing">Enter a file relay address first.</string>
+    <string name="file_relay_check_uin">Select an account to test the relay with its UIN.</string>
+    <string name="account_file_relay">Account file relay</string>
+    <string name="account_file_relay_port">Account file relay port</string>
+    <string name="account_file_relay_inherit">Leave empty to use the value from Network settings.</string>
+    <string name="sound_preview">Preview selected sound</string>
+</resources>

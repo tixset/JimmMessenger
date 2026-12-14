@@ -56,4 +56,5 @@
     <string name="traffic_totals">Sent: %1$d bytes\nReceived: %2$d bytes\nTotal: %3$.2f KB\nEstimated cost: %4$.2f</string>
     <string name="traffic_reset_counters">Reset counters</string>
     <string name="app_about_body">Jimm Messenger %1$s\n\nAn Android port of the Jimm ICQ client for OSCAR-compatible servers.\n\n• Contacts, presence and extended statuses\n• User search, profiles and contact authorization\n• Unicode messages and local chat history\n\nAndroid 7.0 or later\n\n© Jimm Project and contributors</string>
+    <string name="transfer_sending">Sending file</string>
 </resources>

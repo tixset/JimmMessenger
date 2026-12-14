@@ -53,14 +53,20 @@ public class AuthorizationAction extends Action {
             LegacyTrace.log("AUTH", "complete() reconnectServer=" + cookie.getServer());
             if (ended.compareAndSet(false, true)) complete(cookie);
         } catch (IOException ex) {
-            LegacyTrace.logError("AUTH", "Authorization I/O failure", ex);
-            if (ended.compareAndSet(false, true)) error(ex);
+            if (ended.compareAndSet(false, true)) {
+                LegacyTrace.logError("AUTH", "Authorization I/O failure", ex);
+                error(ex);
+            }
         } catch (ProtocolException ex) {
-            LegacyTrace.logError("AUTH", "Authorization protocol failure", ex);
-            if (ended.compareAndSet(false, true)) error(ex);
+            if (ended.compareAndSet(false, true)) {
+                LegacyTrace.logError("AUTH", "Authorization protocol failure", ex);
+                error(ex);
+            }
         } catch (Throwable ex) {
-            LegacyTrace.logError("AUTH", "Authorization unexpected failure", ex);
-            if (ended.compareAndSet(false, true)) error(ex);
+            if (ended.compareAndSet(false, true)) {
+                LegacyTrace.logError("AUTH", "Authorization unexpected failure", ex);
+                error(ex);
+            }
         } finally {
             deadline.cancel(false);
             try {

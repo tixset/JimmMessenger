@@ -35,7 +35,7 @@ public class SoundSettingsActivity extends AppCompatActivity {
             setPreferencesFromResource(R.xml.pref_sound, rootKey);
             addTracks("sound_messages", EventSounds.Event.MESSAGE, R.string.sound_message_track, "snd_message", 1);
             addTracks("sound_presence", EventSounds.Event.ONLINE, R.string.sound_online_track, "snd_online", 1);
-            addTracks("sound_presence", EventSounds.Event.OFFLINE, R.string.sound_offline_track, "snd_offline", 3);
+            addTracks("sound_presence", EventSounds.Event.OFFLINE, R.string.sound_offline_track, "snd_offline", 4);
             addTracks("sound_typing", EventSounds.Event.TYPING, R.string.sound_typing_track, "snd_typing", 1);
         }
 
@@ -57,6 +57,15 @@ public class SoundSettingsActivity extends AppCompatActivity {
             androidx.preference.PreferenceCategory group = findPreference(category);
             group.addPreference(choice);
             choice.setDependency(toggle);
+            var preview = new androidx.preference.Preference(requireContext());
+            preview.setTitle(R.string.sound_preview);
+            preview.setOrder(order + 1);
+            preview.setIcon(android.R.drawable.ic_media_play);
+            preview.setOnPreferenceClickListener(pref -> {
+                EventSounds.preview(requireContext(), event, event.selection(requireContext()));
+                return true;
+            });
+            group.addPreference(preview);
             choice.setOnPreferenceChangeListener((pref, value) -> {
                 EventSounds.preview(requireContext(), event, Integer.parseInt((String) value));
                 return true;

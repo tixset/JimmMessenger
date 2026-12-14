@@ -42,12 +42,14 @@
         <item name="android:background">?attr/headerColor</item>
     </style>
 
-    <style name="Jimm.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
+    <style name="Jimm.ToolbarTitle.Base" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">?attr/headerContentColor</item>
         <item name="android:textSize">20sp</item>
-        <item name="android:accessibilityHeading">true</item>
     </style>
+
+    <style name="Jimm.ToolbarTitle" parent="Jimm.ToolbarTitle.Base" />
+    <style name="Jimm.AccessibleHeading" parent="" />
 
     <style name="Jimm.Footer" parent="TextAppearance.Material3.BodySmall">
         <item name="android:background">?attr/colorSurfaceVariant</item>
@@ -70,5 +72,14 @@
         <item name="backgroundTint">?attr/headerColor</item>
         <item name="itemIconTint">@color/quick_navigation_tint</item>
         <item name="itemTextColor">@color/quick_navigation_tint</item>
+    </style>
+    <style name="Jimm.UnreadBadge" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:background">@drawable/bg_unread_badge</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minWidth">20dp</item>
+        <item name="android:minHeight">20dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
     </style>
 </resources>

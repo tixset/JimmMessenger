@@ -1,6 +1,7 @@
 <resources>
     <string name="ui_language">Язык</string>
     <string name="ui_smiles">Смайлы</string>
+    <string name="ui_smile_set">Набор смайлов</string>
     <string name="sound_message_track">Мелодия сообщения</string>
     <string name="sound_online_track">Мелодия входа в сеть</string>
     <string name="sound_offline_track">Мелодия выхода из сети</string>
@@ -25,5 +26,13 @@
         <item>Светлая</item>
         <item>Тёмная</item>
         <item>По настройкам системы</item>
+    </string-array>
+    <string-array name="ui_smile_set_entries">
+        <item>Классический</item>
+        <item>Колобок HD</item>
+    </string-array>
+    <string-array name="ui_smile_set_values" translatable="false">
+        <item>classic</item>
+        <item>kolobok</item>
     </string-array>
 </resources>

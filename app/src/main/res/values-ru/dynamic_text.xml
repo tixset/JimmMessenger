@@ -56,4 +56,5 @@
     <string name="traffic_totals">Отправлено: %1$d байт\nПолучено: %2$d байт\nВсего: %3$.2f КБ\nПримерная стоимость: %4$.2f</string>
     <string name="traffic_reset_counters">Сбросить счётчики</string>
     <string name="app_about_body">Jimm Messenger %1$s\n\nВерсия ICQ-клиента Jimm для Android и серверов с поддержкой OSCAR.\n\n• Контакты, статусы и расширенные статусы\n• Поиск пользователей, профили и авторизация контактов\n• Сообщения Unicode и локальная история переписки\n\nAndroid 7.0 или новее\n\n© Проект Jimm и участники</string>
+    <string name="transfer_sending">Отправка файла</string>
 </resources>

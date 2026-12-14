@@ -159,7 +159,7 @@ final class SsiRoster {
         Collections.sort(itemIds);
         RosterEntry buddy = new RosterEntry(contact.getUin(), contact.getServerGroupId(), itemId, 0, new byte[0]);
         if (!contact.getUin().equals(contact.getName())) {
-            buddy = buddy.withAttribute(0x0131, contact.getName().getBytes(StandardCharsets.UTF_8));
+            buddy = buddy.withAttribute(0x0131, encodeAlias(contact.getUin(), contact.getName()));
         }
         if (requestAuth) {
             buddy = buddy.withAttribute(0x0066, new byte[0]);
@@ -451,16 +451,21 @@ final class SsiRoster {
 
     private void editContactGroups(RosterEdit edit) throws IOException {
         sendSnac(0x0013, 0x0011, new byte[0]);
+        IOException failure = null;
         try {
-            try {
-                edit.run();
-            } finally {
-                sendSnac(0x0013, 0x0012, new byte[0]);
-            }
+            edit.run();
         } catch (IOException ex) {
-            reloadServerRoster();
-            throw ex;
+            failure = ex;
+        } finally {
+            try {
+                sendSnac(0x0013, 0x0012, new byte[0]);
+            } catch (IOException ex) {
+                if (failure == null) failure = ex;
+                else failure.addSuppressed(ex);
+            }
+            if (failure != null) reloadServerRoster();
         }
+        if (failure != null) throw failure;
     }
 
     private void updateRosterItem(String action, int command, byte[] payload) throws IOException {
@@ -530,18 +535,54 @@ final class SsiRoster {
     void renameContactOnServer(Contact contact, String newName) throws IOException {
         ensureRosterLoaded();
         RosterEntry buddy = findRosterBuddy(contact.getUin());
-        RosterEntry updated = buddy.withAttribute(0x0131, newName.getBytes(StandardCharsets.UTF_8));
-        if (contact.isAuthorized()) {
-            updated = updated.withAttribute(0x0066, null);
-        }
+        RosterEntry renamed = buddy.withAttribute(0x0131, encodeAlias(contact.getUin(), newName));
+        boolean previouslyGranted = SsiAuthorizationManager.hasReceivedGrant(appContext, buddy.name());
         try {
-            updateRosterItem("rename contact " + buddy.name(), 0x0009, updated.wire());
-            synchronized (startupLock) {
-                rosterBuddies.put(buddy.name(), updated);
+            updateRosterItem("rename contact " + buddy.name(), 0x0009, renamed.wire());
+        } catch (RosterRejectedException ex) {
+            if (ex.code != 0x000E || renamed.attribute(0x0066) != null || previouslyGranted
+                    || SsiAuthorizationManager.hasReceivedGrant(appContext, buddy.name())) {
+                throw ex;
             }
-            contact.setName(newName);
-        } finally {
+            renamed = renamed.withAttribute(0x0066, new byte[0]);
+            updateRosterItem("rename contact " + buddy.name() + " with pending authorization",
+                    0x0009, renamed.wire());
         }
+        synchronized (startupLock) {
+            boolean granted = SsiAuthorizationManager.hasReceivedGrant(appContext, buddy.name());
+            if (!previouslyGranted && granted) {
+                // A grant can arrive while we wait for the SSI update acknowledgement.
+                renamed = renamed.withAttribute(0x0066, null);
+            } else if (!granted && renamed.attribute(0x0066) != null) {
+                contact.setAuthorized(false);
+            }
+            rosterBuddies.put(buddy.name(), renamed);
+        }
+        contact.setName(newName);
+    }
+
+    void syncGroupAlias(Contact contact, String name) throws IOException {
+        if (contact.getServerItemId() == 0 || name.isEmpty()) return;
+        RosterEntry entry = findRosterBuddy(contact.getUin());
+        byte[] alias = encodeAlias(contact.getUin(), name);
+        if (java.util.Arrays.equals(entry.attribute(0x0131), alias)) return;
+        try {
+            updateRosterItem("synchronize group alias " + entry.name(), 0x0009,
+                    entry.withAttribute(0x0131, alias).wire());
+        } catch (RosterRejectedException ex) {
+            if (ex.code != 0x000E) throw ex;
+            // Group membership and SSI authorization are separate. Keep the name supplied by the group.
+            AppLogger.log("GROUP", "Server requires SSI authorization to store alias for " + entry.name()
+                    + "; using the group name locally");
+            return;
+        }
+        synchronized (startupLock) {
+            RosterEntry current = rosterBuddies.get(entry.name());
+            if (current != null && current.id() == entry.id() && current.group() == entry.group()) {
+                rosterBuddies.put(entry.name(), current.withAttribute(0x0131, alias));
+            }
+        }
+        contact.setName(name);
     }
 
     private RosterEntry findRosterBuddy(String uin) throws IOException {
@@ -704,7 +745,7 @@ final class SsiRoster {
         for (RosterEntry entry : rosterBuddies.values()) {
             byte[] alias = entry.attribute(0x0131);
             String name = Contact.legacyDisplayName(entry.name(),
-                    alias == null ? null : new String(alias, StandardCharsets.UTF_8));
+                    alias == null ? null : decodeAlias(alias));
             contacts.add(new Contact(entry.name(), name, "Offline", entry.attribute(0x0066) == null,
                     entry.group(), entry.id()));
         }
@@ -713,6 +754,23 @@ final class SsiRoster {
         state.replacePrivacyLists(new ArrayList<>(rosterPrivacyLists.get(SsiPrivacy.Rule.VISIBLE).keySet()),
                 new ArrayList<>(rosterPrivacyLists.get(SsiPrivacy.Rule.INVISIBLE).keySet()));
         rosterFragments.clear();
+    }
+
+    private static final java.nio.charset.Charset WINDOWS_1251 = java.nio.charset.Charset.forName("windows-1251");
+
+    private byte[] encodeAlias(String uin, String name) {
+        var scope = AppState.get(appContext).historyScope();
+        var groups = new GroupChats(appContext, scope);
+        return name.getBytes(groups.contains(uin) && WINDOWS_1251.newEncoder().canEncode(name)
+                ? WINDOWS_1251 : StandardCharsets.UTF_8);
+    }
+
+    private static String decodeAlias(byte[] alias) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(alias)).toString();
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            return new String(alias, WINDOWS_1251);
+        }
     }
 
     private boolean isGroupMember(RosterEntry buddy) {

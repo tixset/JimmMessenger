@@ -33,9 +33,13 @@
             app:defaultValue=""
             app:dialogMessage="@string/ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t"
             app:useSimpleSummaryProvider="true" android:inputType="textUri" />
+        <EditTextPreference app:key="net_file_relay_port" app:title="@string/ui_oscar_file_relay_port"
+            app:defaultValue="5190" app:useSimpleSummaryProvider="true" android:inputType="number" />
+        <Preference app:key="net_test_file_relay" app:title="@string/file_relay_check"
+            app:summary="@string/file_relay_check_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/ui_connection">
+    <PreferenceCategory app:key="connection_options" app:title="@string/ui_connection">
 
         <SwitchPreferenceCompat
             app:key="net_auto_connect"
@@ -50,6 +54,18 @@
             app:defaultValue="true" />
 
         <SwitchPreferenceCompat
+            app:key="net_connection_notification"
+            app:summary="@string/summary_connection_notification"
+            app:title="@string/ui_connection_notification"
+            app:defaultValue="true" />
+
+        <Preference
+            app:key="net_connection_notification_system"
+            app:isPreferenceVisible="false"
+            app:title="@string/connection_notification_blocked_title"
+            app:summary="@string/connection_notification_blocked_summary" />
+
+        <SwitchPreferenceCompat
             app:key="net_auto_reconnect"
             app:summary="@string/summary_auto_reconnect"
             app:title="@string/ui_auto_reconnect"
@@ -57,17 +73,25 @@
 
         <EditTextPreference
             app:key="net_authorization_timeout"
+            app:defaultValue="10"
             app:title="@string/ui_authorization_timeout_sec"
             android:inputType="number" />
 
         <EditTextPreference
             app:key="net_bos_timeout"
+            app:defaultValue="10"
             app:title="@string/ui_bos_session_timeout_sec"
             android:inputType="number" />
 
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/ui_security">
+
+        <SwitchPreferenceCompat app:key="net_oscar_tls_preferred" app:title="@string/oscar_tls"
+            app:summary="@string/oscar_tls_summary" app:defaultValue="true" />
+        <Preference app:key="net_oscar_tls_status" app:selectable="false" app:isPreferenceVisible="false" />
+        <Preference app:key="net_test_tls" app:title="@string/oscar_tls_test"
+            app:summary="@string/oscar_tls_test_summary" />
 
         <SwitchPreferenceCompat
             app:key="net_secure_login"

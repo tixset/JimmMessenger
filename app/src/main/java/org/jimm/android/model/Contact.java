@@ -21,6 +21,8 @@ public class Contact {
     private String xStatus;
     private String xStatusText;
     private volatile long signonMillis;
+    private volatile long registrationMillis;
+    private volatile boolean qipProtectedText;
     private volatile boolean birthdayBalloon;
     private volatile boolean birthdayCapability;
     private volatile String profileBirthday = "";
@@ -64,7 +66,8 @@ public class Contact {
     }
 
     public static String labelWithUin(String uin, String name) {
-        return name.equals(uin) ? uin : name + " (" + uin + ")";
+        String alias = name == null ? "" : name.trim();
+        return alias.isEmpty() || alias.equals(uin) ? uin : alias + " (" + uin + ")";
     }
 
     public String getStatus() {
@@ -75,9 +78,20 @@ public class Contact {
         this.status = status;
         if ("Offline".equalsIgnoreCase(status)) {
             signonMillis = 0;
+            qipProtectedText = false;
             birthdayBalloon = false;
             birthdayCapability = false;
         }
+    }
+
+    public boolean supportsQipProtectedText() { return qipProtectedText; }
+
+    public void setQipProtectedText(boolean supported) { qipProtectedText = supported; }
+
+    public long getRegistrationMillis() { return registrationMillis; }
+
+    public void setRegistrationMillis(long time) {
+        if (time > 0) registrationMillis = time;
     }
 
     public long getSignonMillis() {

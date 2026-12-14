@@ -13,66 +13,113 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-final class AccountStore {
-    private static final String ACCOUNTS = "saved_account_uins";
-    private static final List<String> FIELDS = Arrays.asList("server", "port",
+public final class AccountStore {
+    private static final String ACCOUNTS = "saved_profile_ids";
+    private static final List<String> FIELDS = Arrays.asList("server", "port", "file_relay", "file_relay_port",
             "proxy_type", "proxy_host", "proxy_port", "proxy_username");
 
     private AccountStore() {}
 
+    public static String profile(Context context) {
+        return profile(androidx.preference.PreferenceManager.getDefaultSharedPreferences(context));
+    }
+
+    public static String profile(SharedPreferences prefs) {
+        return prefs.getString("acc_profile", prefs.getString("acc_uin", "").trim());
+    }
+
+    static String uin(SharedPreferences prefs, String profile) {
+        return prefs.getString(key(profile, "uin"), profile.matches("[0-9]{1,10}") ? profile : "");
+    }
+
     static List<String> accounts(SharedPreferences prefs) {
-        Set<String> uins = new HashSet<>(prefs.getStringSet(ACCOUNTS, Collections.emptySet()));
-        String current = prefs.getString("acc_uin", "").trim();
-        if (!current.isEmpty()) uins.add(current);
-        List<String> sorted = new ArrayList<>(uins);
-        sorted.sort(String::compareTo);
+        Set<String> profiles = new HashSet<>(prefs.getStringSet(ACCOUNTS,
+                prefs.getStringSet("saved_account_uins", Collections.emptySet())));
+        String current = profile(prefs);
+        if (!current.isEmpty()) profiles.add(current);
+        List<String> sorted = new ArrayList<>(profiles);
+        sorted.sort(java.util.Comparator.comparing((String id) -> uin(prefs, id)).thenComparing(id -> id));
         return sorted;
     }
 
-    static void activate(Context context, SharedPreferences prefs, String uin, String password) {
-        if (!uin.matches("[0-9]{1,10}")) {
-            throw new IllegalArgumentException("Enter a valid UIN");
+    static void signIn(Context context, SharedPreferences prefs, String uin, String password) {
+        String active = profile(prefs);
+        if (uin.equals(uin(prefs, active))) {
+            activate(context, prefs, active, password);
+            return;
         }
+        String match = null;
+        for (String id : accounts(prefs)) {
+            if (!uin.equals(uin(prefs, id))) continue;
+            if (match != null) throw new IllegalArgumentException("Select an account first");
+            match = id;
+        }
+        if (match == null) create(context, prefs, uin, password);
+        else activate(context, prefs, match, password);
+    }
+
+    static void create(Context context, SharedPreferences prefs, String uin, String password) {
+        validateUin(uin);
+        String id = "p-" + java.util.UUID.randomUUID();
+        switchProfile(context, prefs, id, uin, password);
+    }
+
+    static void activate(Context context, SharedPreferences prefs, String id, String password) {
+        if (!accounts(prefs).contains(id)) throw new IllegalArgumentException("The selected account has changed");
+        switchProfile(context, prefs, id, uin(prefs, id), password);
+    }
+
+    private static void switchProfile(Context context, SharedPreferences prefs, String id, String uin, String password) {
+        validateUin(uin);
         CredentialStore.migrate(prefs);
         IcqGateway gateway = IcqGateway.get(context);
         synchronized (gateway) {
-            String previous = prefs.getString("acc_uin", "").trim();
-            if (!previous.equals(uin)) {
+            String previous = profile(prefs);
+            boolean changed = !previous.equals(id);
+            if (changed) {
                 IcqGateway.clearMessageNotifications(context, previous);
                 IcqConnectionService.stop(context);
                 gateway.stopMainSession();
-                AppState state = AppState.get(context);
-                select(prefs, uin, password);
-                state.selectAccount(context, uin);
-            } else {
-                select(prefs, uin, password);
+            }
+            AppState state = AppState.get(context);
+            synchronized (state) {
+                select(prefs, id, uin, password);
+                if (changed) state.selectAccount(context, id);
             }
         }
     }
 
     static void saveRegistered(Context context, SharedPreferences prefs, String uin, String password,
                                ConnectionSettings.Endpoint endpoint) {
+        validateUin(uin);
         synchronized (IcqGateway.get(context)) {
             var accounts = new HashSet<>(accounts(prefs));
-            if (!accounts.add(uin)) throw new IllegalArgumentException("Registration returned an existing local UIN");
+            String id = "p-" + java.util.UUID.randomUUID();
+            accounts.add(id);
             var editor = prefs.edit().putStringSet(ACCOUNTS, accounts)
-                    .putString(key(uin, "server"), endpoint.host())
-                    .putString(key(uin, "port"), Integer.toString(endpoint.port()));
-            CredentialStore.write(editor, CredentialStore.accountKey(uin, false), password);
+                    .putString(key(id, "uin"), uin)
+                    .putString(key(id, "server"), endpoint.host())
+                    .putString(key(id, "port"), Integer.toString(endpoint.port()));
+            CredentialStore.write(editor, CredentialStore.accountKey(id, false), password);
             if (!editor.commit()) throw new IllegalArgumentException("Could not save the account");
         }
+    }
+
+    private static void validateUin(String uin) {
+        if (!uin.matches("[0-9]{1,10}")) throw new IllegalArgumentException("Enter a valid UIN");
     }
 
     static void deleteActive(Context context, SharedPreferences prefs, String expectedUin) {
         CredentialStore.migrate(prefs);
         IcqGateway gateway = IcqGateway.get(context);
         synchronized (gateway) {
-            if (expectedUin.isEmpty() || !expectedUin.equals(prefs.getString("acc_uin", "").trim())) {
+            if (expectedUin.isEmpty() || !expectedUin.equals(profile(prefs))) {
                 throw new IllegalArgumentException("The selected account has changed");
             }
             IcqConnectionService.stop(context);
             gateway.stopMainSession();
             AppState state = AppState.get(context);
+            gateway.clearLocalAccountData(expectedUin);
             clearConversationArchive(context, state.historyScope());
             String next = removeAccountPreferences(prefs, expectedUin);
             ChatNotifications.clearAccount(context, expectedUin);
@@ -94,9 +141,10 @@ final class AccountStore {
     static LocalData localData(Context context, SharedPreferences prefs, String account) {
         synchronized (IcqGateway.get(context)) {
             requireActive(prefs, account);
+            String prefix = draftPrefix(context, prefs);
             int drafts = 0;
             for (String key : context.getSharedPreferences("chat_drafts", Context.MODE_PRIVATE).getAll().keySet()) {
-                if (key.startsWith(account + "/")) drafts++;
+                if (key.startsWith(prefix)) drafts++;
             }
             return new LocalData(AppState.get(context).localDataSummary(), drafts,
                     IcqGateway.localAuthorizationCount(context, account));
@@ -127,7 +175,8 @@ final class AccountStore {
             for (String key : prefs.getAll().keySet()) {
                 if (!key.startsWith("contact_group_collapsed/")) continue;
                 int group = key.lastIndexOf('/');
-                if (group > 0 && key.substring(0, group).endsWith("|" + account)) groups.remove(key);
+                if (group > 0 && (key.substring(0, group).endsWith("|" + account)
+                        || key.substring(0, group).equals("contact_group_collapsed/" + account))) groups.remove(key);
             }
             boolean archiveCleared = clearConversationArchive(context, AppState.get(context).historyScope());
             boolean draftsCleared = cleanup.commit();
@@ -158,12 +207,48 @@ final class AccountStore {
         return edit.commit();
     }
 
+    static String draftPrefix(Context context, SharedPreferences prefs) {
+        String id = profile(prefs);
+        if (id.isEmpty()) return "signed_out/";
+        String prefix = id + "/chat/";
+        if (!id.matches("[0-9]{1,10}")) return prefix;
+        migratePeerKeys(context.getSharedPreferences("chat_drafts", Context.MODE_PRIVATE), prefs, id, prefix);
+        migratePeerKeys(context.getSharedPreferences(org.jimm.android.ui.ChatBackground.OVERRIDES_PREFERENCES,
+                Context.MODE_PRIVATE), prefs, id, prefix);
+        return prefix;
+    }
+
+    private static void migratePeerKeys(SharedPreferences drafts, SharedPreferences prefs, String id, String prefix) {
+        String marker = "migrated/" + id;
+        synchronized (AccountStore.class) {
+            if (drafts.getBoolean(marker, false)) return;
+            String preferred = "";
+            try {
+                var endpoint = ConnectionSettings.endpoint(prefs, true);
+                preferred = id + "/" + endpoint.host() + ":" + endpoint.port() + "/";
+            } catch (IllegalArgumentException ignored) {}
+            final String priority = preferred;
+            var keys = new ArrayList<>(drafts.getAll().keySet());
+            keys.sort(java.util.Comparator.comparing((String key) -> !key.startsWith(priority)).thenComparing(key -> key));
+            var edit = drafts.edit().putBoolean(marker, true);
+            Set<String> copied = new HashSet<>();
+            for (String key : keys) {
+                if (!key.startsWith(id + "/") || key.startsWith(prefix)) continue;
+                String peer = key.substring(key.lastIndexOf('/') + 1);
+                if (peer.matches("[0-9]{1,10}") && copied.add(peer) && !drafts.contains(prefix + peer)) {
+                    edit.putString(prefix + peer, drafts.getString(key, ""));
+                }
+            }
+            edit.apply();
+        }
+    }
+
     static long localDataRevision(Context context, String account) {
         return context.getSharedPreferences("local_account_data", Context.MODE_PRIVATE).getLong(account, 0);
     }
 
     private static void requireActive(SharedPreferences prefs, String account) {
-        if (account.isEmpty() || !account.equals(prefs.getString("acc_uin", "").trim())) {
+        if (account.isEmpty() || !account.equals(profile(prefs))) {
             throw new IllegalArgumentException("The selected account has changed");
         }
     }
@@ -174,7 +259,9 @@ final class AccountStore {
         String next = remaining.isEmpty() ? "" : remaining.get(0);
         SharedPreferences.Editor edit = prefs.edit()
                 .putStringSet(ACCOUNTS, new HashSet<>(remaining))
-                .putString("acc_uin", next);
+                .putString("acc_profile", next)
+                .putString("acc_uin", uin(prefs, next))
+                .remove(key(uin, "uin"));
         for (String field : FIELDS) {
             edit.remove(key(uin, field));
             if (next.isEmpty()) {
@@ -189,32 +276,21 @@ final class AccountStore {
         return next;
     }
 
-    private static void select(SharedPreferences prefs, String uin, String password) {
-        if (!uin.matches("[0-9]{1,10}")) {
-            throw new IllegalArgumentException("Enter a valid UIN");
-        }
-        String previous = prefs.getString("acc_uin", "").trim();
+    private static void select(SharedPreferences prefs, String id, String uin, String password) {
+        String previous = profile(prefs);
         SharedPreferences.Editor edit = prefs.edit();
-        Set<String> uins = new HashSet<>(accounts(prefs));
-        uins.add(uin);
-        edit.putStringSet(ACCOUNTS, uins);
-        if (!uin.equals(previous)) {
+        Set<String> ids = new HashSet<>(accounts(prefs));
+        ids.add(id);
+        edit.putStringSet(ACCOUNTS, ids);
+        if (!id.equals(previous)) {
             for (String field : FIELDS) {
                 String active = "acc_" + field;
-                if (!previous.isEmpty()) {
-                    edit.putString(key(previous, field), prefs.getString(active, ""));
-                }
-                // On first use, retain settings entered before the first UIN.
-                String fallback = previous.isEmpty() && !prefs.contains(key(uin, field))
-                        ? prefs.getString(active, "") : "";
-                edit.putString(active, prefs.getString(key(uin, field), fallback));
+                if (!previous.isEmpty()) edit.putString(key(previous, field), prefs.getString(active, ""));
+                edit.putString(active, prefs.getString(key(id, field), ""));
             }
         }
-        if (previous.isEmpty()) CredentialStore.copyUnassigned(prefs, edit, uin);
-        edit.putString("acc_uin", uin);
-        if (password != null) {
-            CredentialStore.write(edit, CredentialStore.accountKey(uin, false), password);
-        }
+        edit.putString("acc_profile", id).putString("acc_uin", uin).putString(key(id, "uin"), uin);
+        if (password != null) CredentialStore.write(edit, CredentialStore.accountKey(id, false), password);
         if (!edit.commit()) throw new IllegalArgumentException("Could not save the account");
     }
 

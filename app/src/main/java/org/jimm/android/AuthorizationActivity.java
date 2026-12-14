@@ -64,7 +64,7 @@ public class AuthorizationActivity extends AppCompatActivity {
                 PreferenceManager.getDefaultSharedPreferences(this);
         ConnectionSettings settings;
         try {
-            AccountStore.activate(this, prefs, uin, password);
+            AccountStore.signIn(this, prefs, uin, password);
             settings = ConnectionSettings.read(prefs);
         } catch (IllegalArgumentException ex) {
             connectButton.setEnabled(true);

@@ -7,7 +7,7 @@
         <item>Error</item>
     </string-array>
 
-    <string-array name="debug_log_level_values">
+    <string-array name="debug_log_level_values" translatable="false">
         <item>debug</item>
         <item>info</item>
         <item>warn</item>

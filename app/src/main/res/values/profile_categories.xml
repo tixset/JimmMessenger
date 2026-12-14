@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="icq_interests_categories">
+        <item>50\'s</item>
+        <item>60\'s</item>
+        <item>70\'s</item>
+        <item>80\'s</item>
+        <item>Art</item>
+        <item>Astronomy</item>
+        <item>Audio and Visual</item>
+        <item>Business</item>
+        <item>Business Services</item>
+        <item>Cars</item>
+        <item>Celebrity Fans</item>
+        <item>Clothing</item>
+        <item>Collections</item>
+        <item>Computers</item>
+        <item>Culture</item>
+        <item>Ecology</item>
+        <item>Entertainment</item>
+        <item>Finance and Corporate</item>
+        <item>Fitness</item>
+        <item>Health and Beauty</item>
+        <item>Hobbies</item>
+        <item>Home Automation</item>
+        <item>Household Products</item>
+        <item>Games</item>
+        <item>Government</item>
+        <item>ICQ - Help</item>
+        <item>Internet</item>
+        <item>Lifestyle</item>
+        <item>Mail Order Catalog</item>
+        <item>Media</item>
+        <item>Movies and TV</item>
+        <item>Music</item>
+        <item>Mystics</item>
+        <item>News and Media</item>
+        <item>Outdoors</item>
+        <item>Parenting</item>
+        <item>Parties</item>
+        <item>Pets and Animals</item>
+        <item>Publishing</item>
+        <item>Religion</item>
+        <item>Retail Stores</item>
+        <item>Science</item>
+        <item>Skills</item>
+        <item>Social science</item>
+        <item>Space</item>
+        <item>Sporting and Athletic</item>
+        <item>Sports</item>
+        <item>Travel</item>
+        <item>Web Design</item>
+        <item>Women</item>
+    </string-array>
+    <string-array name="icq_past_categories">
+        <item>Elementary School</item>
+        <item>High School</item>
+        <item>College</item>
+        <item>University</item>
+        <item>Military</item>
+        <item>Past Work Place</item>
+        <item>Past Organization</item>
+        <item>Other</item>
+    </string-array>
+</resources>

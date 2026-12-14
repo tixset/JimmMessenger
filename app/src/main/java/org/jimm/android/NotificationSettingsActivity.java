@@ -28,8 +28,16 @@ public class NotificationSettingsActivity extends AppCompatActivity {
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.pref_notifications, rootKey);
             findPreference("notif_preview").setOnPreferenceChangeListener((pref, value) -> {
-                String account = getPreferenceManager().getSharedPreferences().getString("acc_uin", "").trim();
+                String account = AccountStore.profile(requireContext());
                 org.jimm.android.net.IcqGateway.clearMessageNotifications(requireContext(), account);
+                return true;
+            });
+            var androidSettings = findPreference("notif_android_settings");
+            androidSettings.setVisible(android.os.Build.VERSION.SDK_INT >= 26);
+            androidSettings.setOnPreferenceClickListener(pref -> {
+                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return false;
+                startActivity(new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, requireContext().getPackageName()));
                 return true;
             });
             addTime(QuietHours.START, R.string.quiet_hours_start, QuietHours.DEFAULT_START);
@@ -92,7 +100,7 @@ public class NotificationSettingsActivity extends AppCompatActivity {
             String[] days = weekdayLabels();
             for (int i = 0; i < days.length; i++) if ((mask & (1 << i)) != 0) labels.add(days[i]);
             preference.setSummary(mask == QuietHours.EVERY_DAY ? getString(R.string.quiet_hours_every_day)
-                    : labels.isEmpty() ? getString(R.string.quiet_hours_no_days) : String.join(", ", labels));
+                    : labels.isEmpty() ? getString(R.string.quiet_hours_no_days) : labels.stream().collect(java.util.stream.Collectors.joining(", ")));
         }
     }
 }

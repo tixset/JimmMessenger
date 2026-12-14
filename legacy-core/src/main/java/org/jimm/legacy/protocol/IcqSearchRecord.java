@@ -3,7 +3,6 @@ package org.jimm.legacy.protocol;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 
 public record IcqSearchRecord(String uin, String nick, String firstName, String lastName,
                               String email, boolean requiresAuthorization, Presence presence) {
@@ -18,13 +17,13 @@ public record IcqSearchRecord(String uin, String nick, String firstName, String 
         ByteBuffer data = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
         data.position(offset);
         try {
-            String uin = Integer.toUnsignedString(data.getInt());
+            String uin = Long.toString(data.getInt() & 0xFFFFFFFFL);
             String nick = readString(data);
             String firstName = readString(data);
             String lastName = readString(data);
             String email = readString(data);
             boolean requiresAuthorization = data.get() == 0;
-            Presence presence = switch (Short.toUnsignedInt(data.getShort())) {
+            Presence presence = switch ((data.getShort() & 0xFFFF)) {
                 case 0 -> Presence.OFFLINE;
                 case 1 -> Presence.ONLINE;
                 default -> Presence.UNKNOWN;
@@ -36,15 +35,12 @@ public record IcqSearchRecord(String uin, String nick, String firstName, String 
     }
 
     private static String readString(ByteBuffer data) {
-        int length = Short.toUnsignedInt(data.getShort());
+        int length = (data.getShort() & 0xFFFF);
         if (length > data.remaining()) {
             throw new BufferUnderflowException();
         }
         int start = data.position();
         data.position(start + length);
-        if (length > 0 && data.get(start + length - 1) == 0) {
-            length--;
-        }
-        return new String(data.array(), start, length, StandardCharsets.ISO_8859_1);
+        return LegacyText.decodeTerminated(data.array(), start, length);
     }
 }

@@ -42,11 +42,10 @@ public class SearchActivity extends AppCompatActivity {
         final String realName;
         final String email;
         final boolean requiresAuthorization;
-        final boolean canAdd;
 
         SearchResult(String title, String uin, String displayName, String status,
                      String nick, String realName, String email,
-                     boolean requiresAuthorization, boolean canAdd) {
+                     boolean requiresAuthorization) {
             this.title = title;
             this.uin = uin;
             this.displayName = displayName;
@@ -55,7 +54,6 @@ public class SearchActivity extends AppCompatActivity {
             this.realName = realName;
             this.email = email;
             this.requiresAuthorization = requiresAuthorization;
-            this.canAdd = canAdd;
         }
     }
 
@@ -78,6 +76,8 @@ public class SearchActivity extends AppCompatActivity {
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
+        int gap = Math.round(8 * getResources().getDisplayMetrics().density);
+        header.setPaddingRelative(gap * 2, gap, gap * 2, gap);
         EditText input = new EditText(this);
         input.setHint(R.string.search_query_hint);
         input.setSingleLine(true);
@@ -110,7 +110,7 @@ public class SearchActivity extends AppCompatActivity {
             if (selected.uin.isEmpty()) {
                 return;
             }
-            onSearchResultClick(selected);
+            showResultContextMenu(selected);
         });
         list.setOnItemLongClickListener((p, v, pos, id) -> {
             int index = pos - list.getHeaderViewsCount();
@@ -168,9 +168,7 @@ public class SearchActivity extends AppCompatActivity {
                             mapped.add(buildMessageRow(getString(R.string.search_no_users)));
                             status.setText(R.string.ui_no_results);
                         } else {
-                            AppState state = AppState.get(this);
                             for (IcqGateway.SearchResult result : results) {
-                                Contact existing = state.findContact(result.getUin());
                                 String preferredName = pickDisplayName(result);
                                 String titleText = Contact.labelWithUin(result.getUin(), preferredName);
                                 mapped.add(new SearchResult(
@@ -181,8 +179,7 @@ public class SearchActivity extends AppCompatActivity {
                                         safe(result.getNick()),
                                         safe(result.getName()),
                                         safe(result.getEmail()),
-                                        result.isRequiresAuthorization(),
-                                        existing == null || existing.getServerItemId() == 0));
+                                        result.isRequiresAuthorization()));
                             }
                             status.setText(getString(R.string.search_found_total, results.size()));
                         }
@@ -227,7 +224,10 @@ public class SearchActivity extends AppCompatActivity {
         field.setHint(hint);
         field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
-        parent.addView(field, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        var layout = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        layout.topMargin = Math.round(10 * getResources().getDisplayMetrics().density);
+        if (parent.getChildCount() == 0) layout.setMarginEnd(Math.round(8 * getResources().getDisplayMetrics().density));
+        parent.addView(field, layout);
         return field;
     }
 
@@ -246,24 +246,19 @@ public class SearchActivity extends AppCompatActivity {
         list.setAdapter(new SearchResultAdapter());
     }
 
-    private void onSearchResultClick(SearchResult selected) {
-        if (!selected.canAdd) {
-            statusView.setText(R.string.ui_user_already_in_contact_list);
-            return;
-        }
-        showAddContactDialog(selected.uin, selected.displayName, selected.status, selected.requiresAuthorization);
-    }
-
     private void showResultContextMenu(SearchResult selected) {
-        List<MenuEntry> actions = new ArrayList<>();
-        if (selected.canAdd) {
-            actions.add(new MenuEntry(getString(R.string.ui_add), 0, R.drawable.ic_plus));
-        }
-        actions.add(new MenuEntry(getString(R.string.ui_user_details), 0, R.drawable.ic_menu_user_profile));
+        List<MenuEntry> actions = java.util.Arrays.asList(
+                new MenuEntry(getString(R.string.ui_add_contact), 0, R.drawable.ic_plus),
+                new MenuEntry(getString(R.string.ui_user_details), 0, R.drawable.ic_menu_user_profile));
         new MaterialAlertDialogBuilder(this)
                 .setTitle(selected.title)
                 .setAdapter(new MenuEntryAdapter(this, actions, true), (dialog, which) -> {
-                    if (selected.canAdd && which == 0) {
+                    if (which == 0) {
+                        Contact existing = AppState.get(this).findContact(selected.uin);
+                        if (existing != null && existing.getServerItemId() > 0) {
+                            statusView.setText(R.string.ui_user_already_in_contact_list);
+                            return;
+                        }
                         showAddContactDialog(selected.uin, selected.displayName, selected.status, selected.requiresAuthorization);
                     } else {
                         lookupUserDetails(selected);
@@ -312,7 +307,7 @@ public class SearchActivity extends AppCompatActivity {
     }
 
     private static SearchResult buildMessageRow(String message) {
-        return new SearchResult(message, "", "", "Offline", "", "", "", false, false);
+        return new SearchResult(message, "", "", "Offline", "", "", "", false);
     }
 
     private static String safe(String value) {

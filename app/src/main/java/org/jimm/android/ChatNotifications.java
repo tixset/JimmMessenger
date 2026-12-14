@@ -6,40 +6,39 @@ import android.content.SharedPreferences;
 import androidx.preference.PreferenceManager;
 
 public final class ChatNotifications {
-    private record VisibleChat(Object owner, String account, String peer) {}
-    private static volatile VisibleChat visible;
+    private record VisibleChat(String account, String peer) {}
+    private static final java.util.Map<Object, VisibleChat> visible = new java.util.IdentityHashMap<>();
 
     private ChatNotifications() { }
 
-    static void showChat(Object owner, String account, String peer) {
-        visible = new VisibleChat(owner, account, peer);
+    static synchronized void showChat(Object owner, String account, String peer) {
+        visible.put(owner, new VisibleChat(account, peer));
     }
 
-    static void hideChat(Object owner) {
-        VisibleChat chat = visible;
-        if (chat != null && chat.owner() == owner) visible = null;
+    static synchronized void hideChat(Object owner) {
+        visible.remove(owner);
     }
 
-    public static boolean isChatVisible(String account, String peer) {
-        VisibleChat chat = visible;
-        return chat != null && chat.account().equals(account) && chat.peer().equals(peer);
+    public static synchronized boolean isChatVisible(String account, String peer) {
+        for (VisibleChat chat : visible.values()) {
+            if (chat.account().equals(account) && chat.peer().equals(peer)) return true;
+        }
+        return false;
     }
 
     public static boolean suppressMessage(Context context, String peer) {
         var prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        String account = prefs.getString("acc_uin", "").trim();
-        VisibleChat chat = visible;
-        return isMuted(context, account, peer) || (chat != null
-                && prefs.getBoolean("notif_only_closed", true)
-                && chat.account().equals(account) && chat.peer().equals(peer));
+        String account = AccountStore.profile(prefs);
+        return isMuted(context, account, peer)
+                || prefs.getBoolean("notif_only_closed", true) && isChatVisible(account, peer);
     }
 
     public static boolean isMuted(Context context, String peer) {
-        String account = PreferenceManager.getDefaultSharedPreferences(context).getString("acc_uin", "").trim();
+        String account = AccountStore.profile(context);
         return isMuted(context, account, peer);
     }
 
-    private static long mutedUntil(Context context, String account, String peer) {
+    static long mutedUntil(Context context, String account, String peer) {
         if (account.isEmpty()) return 0;
         var preferences = preferences(context);
         String key = account + "/" + peer;
@@ -80,7 +79,7 @@ public final class ChatNotifications {
                 0, R.drawable.ic_notification));
         actions.add(() -> setMutedUntil(activity, account, peer, Long.MAX_VALUE));
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
-                .setTitle(until == 0 ? activity.getString(R.string.ui_notification_settings) : until == Long.MAX_VALUE
+                .setTitle(until == 0 ? activity.getString(R.string.chat_mute_notifications) : until == Long.MAX_VALUE
                         ? activity.getString(R.string.chat_mute_indefinitely)
                         : activity.getString(R.string.chat_muted_until, formatTime(until)))
                 .setAdapter(new org.jimm.android.ui.MenuEntryAdapter(activity, entries, true),
@@ -118,8 +117,7 @@ public final class ChatNotifications {
     }
 
     private static boolean isActive(Context context, String account) {
-        return !account.isEmpty() && account.equals(PreferenceManager.getDefaultSharedPreferences(context)
-                .getString("acc_uin", "").trim());
+        return !account.isEmpty() && account.equals(AccountStore.profile(context));
     }
 
     private static void setMutedUntil(Context context, String account, String peer, long until) {
@@ -145,7 +143,7 @@ public final class ChatNotifications {
         editor.apply();
     }
 
-    private static SharedPreferences preferences(Context context) {
+    static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("chat_notifications", Context.MODE_PRIVATE);
     }
 }

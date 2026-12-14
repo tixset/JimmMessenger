@@ -34,4 +34,13 @@ public class IcbmTextTest {
         assertArrayEquals(new byte[] {5, 1, 0, 1, 1, 1, 1, 0, 6, 0, 0, 0, 0, 'O', 'K'},
                 IcbmText.encodeFragments("OK"));
     }
+    @Test
+    public void enforcesPacketLimitForAsciiAndUnicode() throws Exception {
+        String ascii = "A".repeat(65_187);
+        String cyrillic = "Я".repeat(32_593);
+        assertEquals(65_200, IcbmText.encodeFragments(ascii).length);
+        assertEquals(65_200, IcbmText.encodeFragments(cyrillic).length);
+        org.junit.Assert.assertThrows(java.io.IOException.class, () -> IcbmText.encodeFragments(ascii + "A"));
+        org.junit.Assert.assertThrows(java.io.IOException.class, () -> IcbmText.encodeFragments(cyrillic + "Я"));
+    }
 }

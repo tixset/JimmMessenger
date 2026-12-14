@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 public class PrivateListsActivity extends AppCompatActivity {
     private ListView list;
     private TextView status;
+    private ListedPeers peers;
 
     private record Row(Rule rule, String uin, String text) {
         @Override
@@ -42,6 +43,7 @@ public class PrivateListsActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_add_list_screen);
+        peers = new ListedPeers(this, this::refresh);
 
         TextView title = findViewById(R.id.screenTitle);
         title.setText(R.string.ui_private_lists);
@@ -52,17 +54,21 @@ public class PrivateListsActivity extends AppCompatActivity {
         back.setOnClickListener(v -> finish());
         add.setOnClickListener(v -> chooseList(this, this::showAddDialog));
 
-        list.setOnItemLongClickListener((parent, view, position, id) -> {
-            Row row = (Row) parent.getItemAtPosition(position);
-            if (row.uin() == null) return false;
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(getString(R.string.label_remove_from_1_s, UiStatusLabels.rule(this, row.rule())))
-                    .setMessage(getString(R.string.privacy_remove_uin, row.uin()))
-                    .setPositiveButton(R.string.ui_remove, (dialog, which) -> editRule(row.rule(), row.uin(), false))
-                    .setNegativeButton(R.string.ui_cancel, null)
-                    .show();
-            return true;
-        });
+        list.setOnItemClickListener((parent, view, position, id) ->
+                showActions((Row) parent.getItemAtPosition(position)));
+        list.setOnItemLongClickListener((parent, view, position, id) ->
+                showActions((Row) parent.getItemAtPosition(position)));
+    }
+
+    private boolean showActions(Row row) {
+        if (row.uin() == null) return false;
+        peers.showMenu(row.uin(), () -> new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.label_remove_from_1_s, UiStatusLabels.rule(this, row.rule())))
+                .setMessage(getString(R.string.privacy_remove_uin, peers.label(row.uin())))
+                .setPositiveButton(R.string.ui_remove, (dialog, which) -> editRule(row.rule(), row.uin(), false))
+                .setNegativeButton(R.string.ui_cancel, null)
+                .show());
+        return true;
     }
 
     @Override
@@ -78,6 +84,9 @@ public class PrivateListsActivity extends AppCompatActivity {
         List<Row> rows = new ArrayList<>();
         addListRows(rows, Rule.VISIBLE, visible);
         addListRows(rows, Rule.INVISIBLE, invisible);
+        peers.resolve(visible);
+        peers.resolve(invisible);
+        int first = list.getFirstVisiblePosition();
         list.setAdapter(new ArrayAdapter<Row>(this, R.layout.menu_list_item, R.id.menuItemText, rows) {
             @Override
             public boolean areAllItemsEnabled() {
@@ -98,19 +107,20 @@ public class PrivateListsActivity extends AppCompatActivity {
                 return row;
             }
         });
+        list.setSelection(first);
         status.setText(getString(R.string.privacy_counts, visible.size(), invisible.size()));
     }
 
     private void addListRows(List<Row> rows, Rule rule, List<String> members) {
         rows.add(new Row(rule, null, UiStatusLabels.rule(this, rule) + " (" + members.size() + ")"));
         for (String uin : members) {
-            rows.add(new Row(rule, uin, uin));
+            rows.add(new Row(rule, uin, peers.label(uin)));
         }
     }
 
     static void chooseList(AppCompatActivity activity, Consumer<Rule> onSelected) {
         Rule[] choices = {Rule.VISIBLE, Rule.INVISIBLE};
-        List<MenuEntry> entries = List.of(
+        List<MenuEntry> entries = java.util.Arrays.asList(
                 new MenuEntry(UiStatusLabels.rule(activity, Rule.VISIBLE), 0, R.drawable.ic_contacts_offline_visible),
                 new MenuEntry(UiStatusLabels.rule(activity, Rule.INVISIBLE), 0, R.drawable.ic_contacts_offline_hidden));
         new MaterialAlertDialogBuilder(activity)

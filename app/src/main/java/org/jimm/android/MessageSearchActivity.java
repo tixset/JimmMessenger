@@ -39,6 +39,9 @@ public class MessageSearchActivity extends AppCompatActivity {
     private int generation;
     private boolean searched;
     private Button filtersButton;
+    private LinearLayout form;
+    private boolean bookmarksSelected;
+    private String bookmarkPeer;
     private Filters filters = new Filters(null, Long.MIN_VALUE, Long.MAX_VALUE, 0);
 
     private record Filters(String peer, long from, long until, int direction) {
@@ -52,24 +55,45 @@ public class MessageSearchActivity extends AppCompatActivity {
         setContentView(R.layout.activity_list_screen);
         state = AppState.get(this);
         scope = saved == null ? state.historyScope() : saved.getString("scope");
-        ((TextView) findViewById(R.id.screenTitle)).setText(R.string.ui_search_messages);
+        ((TextView) findViewById(R.id.screenTitle)).setText(R.string.message_history_tools);
         findViewById(R.id.screenBackButton).setOnClickListener(v -> finish());
         list = findViewById(R.id.screenList);
         status = findViewById(R.id.screenStatus);
         LinearLayout root = (LinearLayout) list.getParent();
-        LinearLayout form = new LinearLayout(this);
+        bookmarkPeer = saved == null ? getIntent().getStringExtra(ChatActivity.EXTRA_CONTACT_UIN)
+                : saved.getString("bookmarkPeer");
+        filters = new Filters(getIntent().getStringExtra(ChatActivity.EXTRA_CONTACT_UIN),
+                Long.MIN_VALUE, Long.MAX_VALUE, 0);
+        var tabs = new com.google.android.material.tabs.TabLayout(this);
+        tabs.addTab(tabs.newTab().setText(R.string.ui_search_messages));
+        tabs.addTab(tabs.newTab().setText(R.string.chat_bookmarks));
+        root.addView(tabs, root.indexOfChild(list));
+        form = new LinearLayout(this);
+        form.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        int gap = Math.round(8 * getResources().getDisplayMetrics().density);
+        form.setPaddingRelative(gap * 2, gap, gap * 2, gap);
         input = new EditText(this);
         input.setHint(R.string.ui_search_all_chats);
         input.setSingleLine(true);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        form.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button search = new Button(this);
+        var field = new LinearLayout.LayoutParams(0, -2, 1);
+        field.setMarginEnd(gap);
+        form.addView(input, field);
+        var search = new com.google.android.material.button.MaterialButton(this);
+        search.setInsetTop(0);
+        search.setInsetBottom(0);
         search.setText(R.string.ui_search);
-        form.addView(search);
+        form.addView(search, new LinearLayout.LayoutParams(-2, Math.round(48 * getResources().getDisplayMetrics().density)));
         root.addView(form, root.indexOfChild(list));
         filtersButton = new Button(this);
-        filtersButton.setOnClickListener(v -> showFilters());
-        root.addView(filtersButton, root.indexOfChild(list));
+        filtersButton.setOnClickListener(v -> {
+            if (bookmarksSelected) showBookmarkFilter();
+            else showFilters();
+        });
+        var filterLayout = new LinearLayout.LayoutParams(-1, -2);
+        filterLayout.setMarginStart(gap * 2);
+        filterLayout.setMarginEnd(gap * 2);
+        root.addView(filtersButton, root.indexOfChild(list), filterLayout);
         updateFiltersLabel();
         more = new Button(this);
         more.setText(R.string.ui_more_results);
@@ -97,19 +121,98 @@ public class MessageSearchActivity extends AppCompatActivity {
             filters = new Filters(saved.getString("peer"), saved.getLong("from", Long.MIN_VALUE),
                     saved.getLong("until", Long.MAX_VALUE), saved.getInt("direction"));
             updateFiltersLabel();
-            if (saved.getBoolean("searched")) load(query, saved.getInt("limit", PAGE_SIZE),
-                    saved.getInt("position"), saved.getInt("offset"));
+            searched = saved.getBoolean("searched");
+            limit = saved.getInt("limit", PAGE_SIZE);
+            if (!saved.getBoolean("bookmarks") && searched) {
+                load(query, limit, saved.getInt("position"), saved.getInt("offset"));
+            }
         }
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (!bookmarksSelected || position >= results.size()) return false;
+            ChatMessage message = results.get(position);
+            new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_remove_bookmark)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                        MessageBookmarks.setBookmarked(this, scope, message, false);
+                        loadBookmarks();
+                    }).setNegativeButton(android.R.string.cancel, null).show();
+            return true;
+        });
+        tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                bookmarksSelected = tab.getPosition() == 1;
+                form.setVisibility(bookmarksSelected ? View.GONE : View.VISIBLE);
+                if (bookmarksSelected) {
+                    var keyboard = getSystemService(android.view.inputmethod.InputMethodManager.class);
+                    if (keyboard != null) keyboard.hideSoftInputFromWindow(input.getWindowToken(), 0);
+                    loadBookmarks();
+                } else {
+                    updateFiltersLabel();
+                    if (searched) load(query, limit, 0, 0);
+                    else applyFilters(filters);
+                }
+            }
+            @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) { }
+            @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) { }
+        });
+        if (saved != null && saved.getBoolean("bookmarks")) tabs.selectTab(tabs.getTabAt(1));
+    }
+
+    private void loadBookmarks() {
+        filtersButton.setText(R.string.chat_bookmark_filter);
+        more.setVisibility(View.GONE);
+        int request = ++generation;
+        String peer = bookmarkPeer;
+        results = Collections.emptyList();
+        list.setAdapter(null);
+        status.setText(R.string.ui_searching);
+        new Thread(() -> {
+            var found = MessageBookmarks.load(this, scope);
+            if (peer != null) found.removeIf(message -> !peer.equals(message.getContactUin()));
+            runOnUiThread(() -> {
+                if (request != generation || isDestroyed() || isFinishing() || !state.historyScope().equals(scope)) return;
+                results = found;
+                var labels = new ArrayList<String>();
+                for (ChatMessage message : found) labels.add(displayName(message.getContactUin()) + "\n" + message.preview(this));
+                list.setAdapter(new ArrayAdapter<>(this, R.layout.list_text_item, labels));
+                status.setText(found.isEmpty() ? getString(R.string.chat_no_bookmarks) : getString(R.string.search_total, found.size()));
+            });
+        }, "load-bookmarks").start();
+    }
+
+    private String displayName(String uin) {
+        Contact contact = state.findContact(uin);
+        return Contact.labelWithUin(uin, contact == null ? null : contact.getName());
+    }
+
+    private void showBookmarkFilter() {
+        var ids = new java.util.TreeSet<String>();
+        for (Contact contact : state.getContacts()) ids.add(contact.getUin());
+        for (var message : state.latestConversations()) ids.add(message.getContactUin());
+        if (bookmarkPeer != null) ids.add(bookmarkPeer);
+        var peers = new ArrayList<>(ids);
+        var labels = new ArrayList<String>();
+        labels.add(getString(R.string.chat_bookmark_all));
+        for (String id : peers) labels.add(displayName(id));
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_bookmark_filter)
+                .setSingleChoiceItems(labels.toArray(new String[0]), peers.indexOf(bookmarkPeer) + 1,
+                        (dialog, selected) -> {
+                            bookmarkPeer = selected == 0 ? null : peers.get(selected - 1);
+                            loadBookmarks();
+                            dialog.dismiss();
+                        }).show();
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (!state.historyScope().equals(scope)) finish();
+        else if (bookmarksSelected) loadBookmarks();
     }
 
     @Override protected void onSaveInstanceState(Bundle saved) {
         super.onSaveInstanceState(saved);
         saved.putString("scope", scope);
+        saved.putBoolean("bookmarks", bookmarksSelected);
+        saved.putString("bookmarkPeer", bookmarkPeer);
         saved.putString("query", query);
         saved.putString("input", input.getText().toString());
         saved.putInt("limit", limit);
@@ -149,7 +252,7 @@ public class MessageSearchActivity extends AppCompatActivity {
         int padding = Math.round(24 * getResources().getDisplayMetrics().density);
         form.setPadding(padding, 0, padding, 0);
         Spinner peer = addChoice(form, R.string.message_search_peer, names, ids.indexOf(filters.peer()) + 1);
-        Spinner direction = addChoice(form, R.string.message_search_direction, List.of(
+        Spinner direction = addChoice(form, R.string.message_search_direction, java.util.Arrays.asList(
                 getString(R.string.message_search_any_direction), getString(R.string.chat_incoming),
                 getString(R.string.chat_outgoing)), filters.direction());
         long[] dates = {filters.from(), filters.until()};
@@ -223,7 +326,7 @@ public class MessageSearchActivity extends AppCompatActivity {
     private void applyFilters(Filters selected) {
         filters = selected;
         updateFiltersLabel();
-        if (filters.active() || !input.getText().toString().isBlank()) {
+        if (filters.active() || !input.getText().toString().chars().allMatch(Character::isWhitespace)) {
             startSearch();
         } else {
             generation++;
@@ -258,7 +361,7 @@ public class MessageSearchActivity extends AppCompatActivity {
                 for (ChatMessage message : results) {
                     var contact = state.findContact(message.getContactUin());
                     String peer = contact == null ? message.getContactUin() : contact.getName();
-                    String body = message.getText().replace('\n', ' ');
+                    String body = message.preview(this).replace('\n', ' ');
                     if (body.length() > 160) {
                         int match = body.toLowerCase(java.util.Locale.ROOT).indexOf(text.toLowerCase(java.util.Locale.ROOT));
                         int start = Math.max(0, Math.min(match - 35, body.length() - 160));

@@ -169,7 +169,7 @@ public class AuthorizationRequestsActivity extends AppCompatActivity {
                 android.widget.ImageView icon = view.findViewById(R.id.authorizationRowIcon);
                 heading.setText(row.title());
                 subtitle.setText(row.subtitle());
-                subtitle.setVisibility(row.subtitle().isBlank() ? android.view.View.GONE : android.view.View.VISIBLE);
+                subtitle.setVisibility(row.subtitle().chars().allMatch(Character::isWhitespace) ? android.view.View.GONE : android.view.View.VISIBLE);
                 icon.setImageResource(row.icon());
                 icon.setColorFilter(com.google.android.material.color.MaterialColors.getColor(view, row.tint()));
                 return view;

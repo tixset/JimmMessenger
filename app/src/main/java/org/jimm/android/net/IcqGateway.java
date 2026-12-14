@@ -95,24 +95,8 @@ public final class IcqGateway {
     /** Pending file offers waiting for user accept/reject (keyed by offer ID). */
     private static final Map<String, PendingFileOffer> pendingOffers = new ConcurrentHashMap<>();
 
-    /**
-     * UI delegate that receives file offer events when the app is in the foreground.
-     * Register in Activity.onResume(), unregister in Activity.onPause().
-     */
     public interface FileOfferDelegate {
-        void onFileOffer(PendingFileOffer offer);
-    }
-
-    private static volatile FileOfferDelegate fileOfferDelegate;
-
-    public static void registerFileOfferDelegate(FileOfferDelegate delegate) {
-        fileOfferDelegate = delegate;
-    }
-
-    public static void unregisterFileOfferDelegate(FileOfferDelegate delegate) {
-        if (fileOfferDelegate == delegate) {
-            fileOfferDelegate = null;
-        }
+        boolean onFileOffer(PendingFileOffer offer);
     }
 
     public PendingFileOffer fileOffer(String id) { return id == null ? null : pendingOffers.get(id); }
@@ -175,22 +159,60 @@ public final class IcqGateway {
         void onNetworkDisconnect(String reason);
     }
 
-    private static volatile IncomingMessageDelegate incomingMessageDelegate;
-    private static volatile ContactStatusDelegate contactStatusDelegate;
-        private static final CopyOnWriteArrayList<NetworkDisconnectDelegate> networkDisconnectDelegates =
+    private record UiObserver(androidx.lifecycle.LifecycleOwner owner, String profile,
+                              IncomingMessageDelegate messages, ContactStatusDelegate presence) {}
+    private static final CopyOnWriteArrayList<UiObserver> uiObservers = new CopyOnWriteArrayList<>();
+    private static final android.os.Handler UI = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final CopyOnWriteArrayList<NetworkDisconnectDelegate> networkDisconnectDelegates =
             new CopyOnWriteArrayList<>();
 
-    public static void setIncomingMessageDelegate(IncomingMessageDelegate d) {
-        incomingMessageDelegate = d;
+    public static void observeUi(androidx.appcompat.app.AppCompatActivity owner, IncomingMessageDelegate messages,
+                                 ContactStatusDelegate presence) {
+        removeUiObserver(owner);
+        uiObservers.add(new UiObserver(owner, org.jimm.android.AccountStore.profile(owner), messages, presence));
     }
 
-    public static void setContactStatusDelegate(ContactStatusDelegate d) {
-        contactStatusDelegate = d;
+    public static void removeUiObserver(androidx.lifecycle.LifecycleOwner owner) {
+        uiObservers.removeIf(observer -> observer.owner() == owner);
     }
 
-    /** Returns current delegate without changing it. Used by IcqConnectionService to refresh UI after reconnect. */
-    public static ContactStatusDelegate peekContactStatusDelegate() {
-        return contactStatusDelegate;
+    private void publishMessage(String peer) { publishUi(peer, true); }
+
+    public void publishPresence(String peer) { publishUi(peer, false); }
+
+    private void publishUi(String peer, boolean message) {
+        if (uiObservers.isEmpty()) return;
+        String profile = org.jimm.android.AccountStore.profile(appContext);
+        var observers = uiObservers.toArray(new UiObserver[0]);
+        UI.post(() -> {
+            if (!profile.equals(org.jimm.android.AccountStore.profile(appContext))) return;
+            for (UiObserver observer : observers) {
+                if (!isObserving(observer, profile)) continue;
+                if (message) {
+                    if (observer.messages() != null) observer.messages().onNewMessage(peer);
+                } else if (observer.presence() != null) {
+                    observer.presence().onStatusChanged(peer);
+                }
+            }
+        });
+    }
+
+    private static boolean isObserving(UiObserver observer, String profile) {
+        return profile.equals(observer.profile()) && uiObservers.stream().anyMatch(active -> active == observer)
+                && observer.owner().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
+    }
+
+    private void publishFileOfferToUi(String profile, PendingFileOffer offer) {
+        var observers = uiObservers.toArray(new UiObserver[0]);
+        UI.post(() -> {
+            if (!profile.equals(org.jimm.android.AccountStore.profile(appContext))
+                    || pendingOffers.get(offer.getId()) != offer) return;
+            for (int i = observers.length - 1; i >= 0; i--) {
+                UiObserver observer = observers[i];
+                if (isObserving(observer, profile) && observer.owner() instanceof FileOfferDelegate recipient
+                        && recipient.onFileOffer(offer)) return;
+            }
+        });
     }
 
     /**
@@ -324,6 +346,7 @@ public final class IcqGateway {
     private volatile MainSession mainSession;
     private volatile long mainSessionAttempt;
     private String selfUin = "";
+    private String sessionProfile = "";
     private final TypingPresence typingPresence;
 
     public boolean typingPresenceActive(String peer) { return typingPresence.isTyping(peer); }
@@ -361,8 +384,7 @@ public final class IcqGateway {
     private IcqGateway(Context context) {
         this.appContext = context.getApplicationContext();
         typingPresence = new TypingPresence(peer -> {
-            ContactStatusDelegate listener = contactStatusDelegate;
-            if (listener != null) listener.onStatusChanged(peer);
+            publishPresence(peer);
             if (!typingPresenceActive(peer)) MessageNotifications.clearTyping(appContext, peer);
             else if (!ChatNotifications.isMuted(appContext, peer)) {
                 EventSounds.typing(appContext);
@@ -373,12 +395,10 @@ public final class IcqGateway {
             if (supported) relayPeers.add(uin);
             else relayPeers.remove(uin);
         }, uin -> {
-            ContactStatusDelegate delegate = contactStatusDelegate;
-            if (delegate != null) delegate.onStatusChanged(uin);
-        });
+            publishPresence(uin);
+        }, this::observeGroupStatus);
         meta = new MetaService(appContext, startup::markStartupReady, uin -> {
-            ContactStatusDelegate delegate = contactStatusDelegate;
-            if (delegate != null) delegate.onStatusChanged(uin);
+            publishPresence(uin);
         });
         messages = new OutgoingMessages(appContext, userInfoTimeout, relayPeers, new OutgoingMessages.Transport() {
             @Override public boolean connected() { return isConnected(); }
@@ -387,8 +407,7 @@ public final class IcqGateway {
                 sendSnac(0x0004, 0x0006, reference, payload);
             }
         }, peer -> {
-            IncomingMessageDelegate delegate = incomingMessageDelegate;
-            if (delegate != null) delegate.onNewMessage(peer);
+            publishMessage(peer);
         });
         roster = new SsiRoster(appContext, startup, new SsiRoster.Transport() {
             @Override public void ensureConnected() throws IOException { IcqGateway.this.ensureConnected(); }
@@ -411,10 +430,18 @@ public final class IcqGateway {
                 if (contact != null && contact.getServerItemId() > 0) roster.subscribeContact(uin);
             }
 
+            @Override public boolean requested(String account, String uin) {
+                try {
+                    return acceptNewGroupAuthorization(account, AppState.get(appContext).historyScope(), uin);
+                } catch (IOException ex) {
+                    AppLogger.logWarn("GROUP", "Could not automatically accept group authorization: " + uin, ex);
+                    return false;
+                }
+            }
+
             @Override public void received(String account, String uin, String message, long timestamp) {
-                MessageNotifications.show(appContext, account, uin, message, timestamp);
-                IncomingMessageDelegate delegate = incomingMessageDelegate;
-                if (delegate != null) delegate.onNewMessage(uin);
+                MessageNotifications.showAuthorization(appContext, account, uin, message, timestamp);
+                publishMessage(uin);
             }
         });
         fileTransfers = new FileTransferCoordinator(appContext, new FileTransferCoordinator.SessionAccess() {
@@ -431,8 +458,9 @@ public final class IcqGateway {
             }
         }, new FileTransferCoordinator.OfferEvents() {
             @Override public void publish(String account, PendingFileOffer offer) { publishFileOffer(account, offer); }
-            @Override public void received(long attempt, String peer, String name, int size) {
-                recordIncomingFile(attempt, peer, name, size);
+            @Override public void received(long attempt, PendingFileOffer offer, String name, int size, android.net.Uri document) {
+                FileTransfers.received(offer.getId(), document);
+                recordIncomingFile(attempt, offer, name, size, document);
             }
             @Override public void finished(PendingFileOffer offer) { finishFileOffer(offer); }
         });
@@ -461,6 +489,11 @@ public final class IcqGateway {
 
     public synchronized void startMainSession(LegacyIcqSession.AuthCookie authCookie, String uin, int timeoutMs,
                                               ProxyTunnel proxy, long attempt) throws IOException, ProtocolException {
+        startMainSession(authCookie, uin, timeoutMs, proxy, attempt, false);
+    }
+
+    public synchronized void startMainSession(LegacyIcqSession.AuthCookie authCookie, String uin, int timeoutMs,
+                                              ProxyTunnel proxy, long attempt, boolean oscarTls) throws IOException, ProtocolException {
         if (!ConnectionState.transition(attempt, ConnectionState.Phase.OPENING_SESSION)) {
             throw new IOException("Connection attempt was superseded");
         }
@@ -469,19 +502,20 @@ public final class IcqGateway {
         if (!activeUin.equals(uin)) {
             throw new IOException("Active account changed during login");
         }
-        openMainSession(authCookie, uin, timeoutMs, proxy, attempt);
+        openMainSession(authCookie, uin, timeoutMs, proxy, attempt, oscarTls);
     }
 
     private synchronized void openMainSession(LegacyIcqSession.AuthCookie authCookie, String uin, int timeoutMs,
-                                              ProxyTunnel proxy, long attempt) throws IOException, ProtocolException {
+                                              ProxyTunnel proxy, long attempt, boolean oscarTls) throws IOException, ProtocolException {
         closeMainSession();
 
         HostPort hp = parseHostPort(authCookie.getServer());
         privacySessionHost = authCookie.getServer();
         ConnectionState.openingBos(attempt, privacySessionHost);
         selfUin = uin == null ? "" : uin;
+        sessionProfile = org.jimm.android.AccountStore.profile(appContext);
 
-        MainSession connecting = new MainSession(new LegacyIcqSession(new FlapSocketTransport(proxy)));
+        MainSession connecting = new MainSession(new LegacyIcqSession(new FlapSocketTransport(proxy, oscarTls)));
         mainSessionAttempt = attempt;
         sessionReplies = new SessionReplies();
         mainSession = connecting;
@@ -525,7 +559,7 @@ public final class IcqGateway {
             }
             sessionReplies.close();
             mainSession = null;
-            fileTransfers.sessionClosed(selfUin);
+            fileTransfers.sessionClosed(sessionProfile);
             try {
                 connecting.disconnect();
             } catch (IOException closeError) {
@@ -595,7 +629,7 @@ public final class IcqGateway {
         }
         mainSession = null;
         typingPresence.reset();
-        fileTransfers.sessionClosed(selfUin);
+        fileTransfers.sessionClosed(sessionProfile);
         messages.abandonOutgoing();
         relayPeers.clear();
 
@@ -607,10 +641,7 @@ public final class IcqGateway {
         st.save(appContext);
         sessionReplies.close();
         AppLogger.log("NET", "Main session stopped");
-        ContactStatusDelegate cd = contactStatusDelegate;
-        if (cd != null) {
-            cd.onStatusChanged("");
-        }
+        publishPresence("");
     }
 
     private void installStartupHandlers() {
@@ -699,7 +730,7 @@ public final class IcqGateway {
         }
         mainSession = null;
         typingPresence.reset();
-        fileTransfers.sessionClosed(selfUin);
+        fileTransfers.sessionClosed(sessionProfile);
         messages.abandonOutgoing();
         relayPeers.clear();
         try {
@@ -715,10 +746,7 @@ public final class IcqGateway {
         st.setConnected(false);
         st.save(appContext);
         sessionReplies.close();
-        ContactStatusDelegate contactDelegate = contactStatusDelegate;
-        if (contactDelegate != null) {
-            contactDelegate.onStatusChanged("");
-        }
+        publishPresence("");
         if (!ConnectionState.invalidate(mainSessionAttempt)) return;
         lastDisconnectReason = reason == null || reason.trim().isEmpty() ? "Server closed the connection" : reason;
         for (NetworkDisconnectDelegate delegate : networkDisconnectDelegates) {
@@ -744,6 +772,159 @@ public final class IcqGateway {
     private final java.util.concurrent.ExecutorService incomingEvents =
             java.util.concurrent.Executors.newSingleThreadExecutor(work -> new Thread(work, "icq-incoming-events"));
     private long nextMessageReference = 0x20000;
+
+    private record GroupCreation(String account, String scope, long attempt, long reference, int sequence,
+                                 String nickname, String server, java.util.concurrent.CompletableFuture<String> result) {}
+    private volatile GroupCreation groupCreation;
+
+    public String createGroupChat(String account, String scope, String nickname) throws IOException {
+        GroupCreation request;
+        synchronized (this) {
+            requireGroupSession(account, scope);
+            if (groupCreation != null) throw new IOException("Group creation is already in progress");
+            long reference = nextMessageReference++ & 0xFFFFFFFFL;
+            int sequence = (int) reference & 0xffff;
+            request = new GroupCreation(account, scope, mainSessionAttempt, reference, sequence, nickname, privacySessionHost,
+                    new java.util.concurrent.CompletableFuture<>());
+            groupCreation = request;
+            try {
+                sendSnac(0x0015, 0x0002, reference, GroupProtocol.create(account, sequence));
+            } catch (IOException | RuntimeException ex) {
+                groupCreation = null;
+                throw ex;
+            }
+        }
+        try {
+            return request.result().get(15, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException ex) {
+            throw new IOException("Group creation was not confirmed", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Group creation was not confirmed", ex);
+        } catch (java.util.concurrent.ExecutionException ex) {
+            if (ex.getCause() instanceof IOException error) throw error;
+            throw new IOException("Group creation was not confirmed", ex);
+        } finally {
+            synchronized (this) {
+                if (groupCreation == request) groupCreation = null;
+            }
+        }
+    }
+
+    private boolean receiveGroupCreation(FromIcqSrvPacket packet) {
+        GroupProtocol.Created reply = GroupProtocol.parse(packet.getData());
+        if (reply == null) return false;
+        GroupCreation request = groupCreation;
+        if (request == null || request.reference() != packet.getReference()
+                || request.sequence() != packet.getIcqSequence() || !request.account().equals(packet.getUin())
+                || !ConnectionState.isCurrent(request.attempt())) return true;
+        if (reply.status() == 0x0A && reply.uin().matches("[1-9][0-9]{8}")) {
+            new GroupChats(appContext, request.scope()).created(reply.uin(), request.account(), request.nickname(), request.server());
+            request.result().complete(reply.uin());
+        } else {
+            request.result().completeExceptionally(new IOException("Group creation rejected (" + hexWord(reply.status()) + ")"));
+        }
+        return true;
+    }
+
+    private void requireGroupSession(String account, String scope) throws IOException {
+        ensureConnected();
+        if (!selfUin.equals(account) || !scope.equals(AppState.get(appContext).historyScope())) {
+            throw new IOException("Active account has changed");
+        }
+    }
+
+    public synchronized void sendGroupCommand(String account, String scope, String group, String command) throws IOException {
+        requireGroupSession(account, scope);
+        var groups = new GroupChats(appContext, scope);
+        if (!GroupChats.validUin(group) || !groups.contains(group) || groups.closed(group)) {
+            throw new IOException("Group chat is unavailable");
+        }
+        if (command.startsWith("%CHANGE_NAME:") && !groups.canManageSettings(group, account)) {
+            throw new IOException("Group renaming requires owner or administrator rights");
+        }
+        if (command.equals("%MEMBERS")) groups.refreshMembers(group);
+        messages.sendChannelOne(group, command);
+        AppLogger.log("GROUP", "Sent group command to " + group + " " + command.split(":", 2)[0]);
+    }
+
+    public synchronized void pinGroupMessage(String account, String scope, String group, String text) throws IOException {
+        var groups = new GroupChats(appContext, scope);
+        if (!groups.canPin(group, account) || text.chars().allMatch(Character::isWhitespace)) return;
+        Contact contact = AppState.get(appContext).findContact(group);
+        String status = contact == null ? "" : contact.getXStatus();
+        int mood = 5; // OSCAR status notes for a group require an active mood.
+        for (int code = 1; code <= 85; code++) {
+            if (QipXStatus.labelForMood(code).equals(status)) {
+                mood = code;
+                break;
+            }
+        }
+        sendGroupCommand(account, scope, group, "%CHANGE_XSTATUS:" + mood + ":" + text);
+    }
+
+    public synchronized void addCreatedGroupContact(String account, String scope, String group) throws IOException {
+        requireGroupSession(account, scope);
+        var groups = new GroupChats(appContext, scope);
+        if (!groups.needsRosterEntry(group, privacySessionHost)) return;
+        AppState state = AppState.get(appContext);
+        Contact existing = state.findContact(group);
+        if (existing == null || existing.getServerItemId() == 0) {
+            var contact = new Contact(group, groups.name(group),
+                    existing == null ? "Unknown" : existing.getStatus(), existing != null && existing.isAuthorized());
+            roster.addContactToServer(contact, false);
+        } else if (!existing.getName().equals(groups.name(group))) {
+            roster.renameContactOnServer(existing, groups.name(group));
+            state.save(appContext);
+        }
+        groups.rosterEntryAdded(group);
+        publishPresence(group);
+    }
+
+    public synchronized boolean acceptNewGroupAuthorization(String account, String scope, String group) throws IOException {
+        var groups = new GroupChats(appContext, scope);
+        if (!groups.shouldAcceptCreationRequest(group, privacySessionHost) || !authorization.hasPendingRequest(account, group)) return false;
+        requireGroupSession(account, scope);
+        authorization.respond(account, group, null, true, "");
+        groups.creationRequestAccepted(group);
+        MessageNotifications.clearAuthorization(appContext, account, group);
+        AppLogger.log("GROUP", "Accepted authorization from created group: " + group);
+        return true;
+    }
+
+    public synchronized void joinGroupChat(String account, String scope, String group) throws IOException {
+        requireGroupSession(account, scope);
+        if (group == null || !group.matches("[1-9][0-9]{8}") || group.equals(account)) throw new IOException("Invalid UIN");
+        new GroupChats(appContext, scope).register(group);
+        if (pendingAuthorizationReason(appContext, group) == null) authorization.request(account, group, "");
+    }
+
+    public synchronized void sendQipProtected(String account, String scope, String peer, String ciphertext) throws IOException {
+        requireGroupSession(account, scope);
+        AppState state = AppState.get(appContext);
+        Contact contact = state.findContact(peer);
+        if (!GroupChats.validUin(peer) || new GroupChats(appContext, scope).contains(peer) || contact == null
+                || !contact.supportsQipProtectedText() || "Offline".equalsIgnoreCase(contact.getStatus())
+                || "Unknown".equalsIgnoreCase(contact.getStatus())) {
+            throw new IOException("The contact is offline or does not support QIP protected messages");
+        }
+        byte[] packet = org.jimm.legacy.protocol.QipProtectedText.message(random.nextLong(), peer,
+                random.nextInt(0x7ffe) + 1, ciphertext);
+        sendSnac(0x0004, 0x0006, nextMessageReference++ & 0xFFFFFFFFL, packet);
+        state.addMessage(ChatMessage.protectedMessage(peer, ciphertext, System.currentTimeMillis(), false));
+        state.save(appContext);
+        allowSender(account, peer);
+        AppLogger.log("MSG", "Sent a QIP protected message");
+    }
+
+    public synchronized ChatMessage sendSharedText(String account, String profile, String scope, String peer,
+                                                   String text) throws IOException {
+        requireGroupSession(account, scope);
+        if (!sessionProfile.equals(profile) || !profile.equals(org.jimm.android.AccountStore.profile(appContext))) {
+            throw new IOException("Active account has changed");
+        }
+        return sendTextMessage(peer, text, account);
+    }
 
     public synchronized ChatMessage sendTextMessage(String toUin, String text, String expectedAccount)
             throws IOException {
@@ -825,6 +1006,34 @@ public final class IcqGateway {
         meta.search(metaSession(), query, filters, callback);
     }
 
+    public synchronized void requestRegistrationTime(String uin, java.util.function.LongConsumer callback) throws IOException {
+        ensureConnected();
+        if (!GroupChats.validUin(uin)) return;
+        long reference = nextMessageReference++ & 0xFFFFFFFFL;
+        long attempt = mainSessionAttempt;
+        String scope = AppState.get(appContext).historyScope();
+        var request = sessionReplies.registrationReads.open(reference, uin, 10_000, "Registration date request timed out");
+        request.onComplete((time, error) -> {
+            if (time == null || time <= 0 || !ConnectionState.isCurrent(attempt)) return;
+            AppState state = AppState.get(appContext);
+            synchronized (state) {
+                if (!scope.equals(state.historyScope())) return;
+                Contact contact = state.findContact(uin);
+                if (contact != null && contact.getRegistrationMillis() != time) {
+                    contact.setRegistrationMillis(time);
+                    state.save(appContext);
+                }
+            }
+            callback.accept(time);
+        });
+        try {
+            sendSnac(0x0002, 0x0015, reference, org.jimm.legacy.protocol.OscarUserInfo.locateRequest(uin));
+        } catch (IOException ex) {
+            request.fail(ex);
+            throw ex;
+        }
+    }
+
     public synchronized void requestUserInfo(String uin, UserInfoCallback callback) throws IOException {
         ensureConnected();
         meta.requestUserInfo(metaSession(), uin, callback);
@@ -835,9 +1044,12 @@ public final class IcqGateway {
         meta.requestOwnProfile(metaSession(), callback);
     }
 
-    public synchronized void saveOwnProfile(UserInfo profile, boolean publishEmail, SaveProfileCallback callback)
+    public synchronized void saveOwnProfile(String profileId, UserInfo profile, boolean publishEmail, SaveProfileCallback callback)
             throws IOException {
         ensureConnected();
+        if (!sessionProfile.equals(profileId) || !profileId.equals(org.jimm.android.AccountStore.profile(appContext))) {
+            throw new IOException("Active account has changed");
+        }
         meta.saveOwnProfile(metaSession(), profile, publishEmail, callback);
     }
 
@@ -846,7 +1058,7 @@ public final class IcqGateway {
     }
 
     private MetaService.Session metaSession() {
-        return new MetaService.Session(mainSession, sessionReplies, mainSessionAttempt, selfUin);
+        return new MetaService.Session(mainSession, sessionReplies, mainSessionAttempt, selfUin, sessionProfile);
     }
 
     public record PendingAuthorization(String uin, String reason, String token) {}
@@ -908,7 +1120,7 @@ public final class IcqGateway {
     }
 
     public synchronized void clearLocalAccountData(String account) {
-        String active = PreferenceManager.getDefaultSharedPreferences(appContext).getString("acc_uin", "").trim();
+        String active = org.jimm.android.AccountStore.profile(appContext);
         if (account.isEmpty() || !account.equals(active) || isConnected()) {
             throw new IllegalStateException("Select the account and disconnect before clearing its local data");
         }
@@ -986,18 +1198,79 @@ public final class IcqGateway {
         }
     }
 
+    private final java.util.Map<String, Long> nicknameRequests = new java.util.HashMap<>();
+
+    public synchronized void refreshContactNickname(String uin) throws IOException {
+        ensureConnected();
+        if (!GroupChats.validUin(uin) || selfUin.equals(uin)) return;
+        String scope = AppState.get(appContext).historyScope();
+        String key = mainSessionAttempt + "/" + uin;
+        long now = android.os.SystemClock.elapsedRealtime();
+        nicknameRequests.values().removeIf(until -> until < now);
+        if (nicknameRequests.containsKey(key)) return;
+        nicknameRequests.put(key, now + 60_000);
+        long attempt = mainSessionAttempt;
+        requestUserInfo(uin, (profile, error) -> {
+            if (profile == null) return;
+            incomingEvents.execute(() -> updateResolvedProfile(scope, attempt, uin, profile));
+        });
+    }
+
+    private synchronized void updateResolvedProfile(String scope, long attempt, String uin, UserInfo profile) {
+        AppState state = AppState.get(appContext);
+        if (!ConnectionState.isCurrent(attempt) || !scope.equals(state.historyScope())) return;
+        var groups = new GroupChats(appContext, scope);
+        String nickname = profile.getNick().trim();
+        boolean named = !nickname.isEmpty() && !nickname.equals(uin);
+        groups.rememberBirthday(uin, profile.getBirthday());
+        if (named) {
+            groups.rememberNickname(uin, nickname);
+            groups.rememberGroupName(uin, nickname);
+        }
+        Contact contact = state.findContact(uin);
+        if (named && contact != null && uin.equals(contact.getName())) {
+            try {
+                if (contact.getServerItemId() > 0) roster.renameContactOnServer(contact, nickname);
+                else contact.setName(nickname);
+                state.save(appContext);
+            } catch (IOException ex) {
+                AppLogger.logWarn("ROSTER", "Could not save resolved nickname for " + uin, ex);
+                if (groups.contains(uin)) {
+                    groups.restoreContactName(contact, null);
+                    state.save(appContext);
+                }
+            }
+        }
+        publishPresence(uin);
+    }
+
     public synchronized void addConversationContact(String expectedAccount, String uin) throws IOException {
         ensureConnected();
         if (!expectedAccount.equals(selfUin)) throw new IOException("Active account has changed");
         if (uin == null || !uin.matches("[0-9]{1,10}") || selfUin.equals(uin)) {
             throw new IOException("Invalid contact UIN");
         }
-        Contact existing = AppState.get(appContext).findContact(uin);
-        if (existing != null && existing.getServerItemId() > 0) return;
-        boolean authorized = existing != null && existing.isAuthorized();
-        Contact contact = new Contact(uin, existing == null ? uin : existing.getName(),
-                existing == null ? "Unknown" : existing.getStatus(), authorized);
-        roster.addContactToServer(contact, !authorized);
+        var state = AppState.get(appContext);
+        Contact existing = state.findContact(uin);
+        var groups = new GroupChats(appContext, state.historyScope());
+        String name = existing == null ? uin : existing.getName();
+        if (name.equals(uin)) {
+            String nickname = groups.contains(uin) ? groups.name(uin) : groups.profileNickname(uin);
+            if (!nickname.isEmpty()) name = nickname;
+        }
+        if (existing == null || existing.getServerItemId() == 0) {
+            boolean authorized = existing != null && existing.isAuthorized();
+            Contact contact = new Contact(uin, name, existing == null ? "Unknown" : existing.getStatus(), authorized);
+            roster.addContactToServer(contact, !authorized);
+        }
+        if (name.equals(uin)) {
+            try {
+                refreshContactNickname(uin);
+            } catch (IOException ex) {
+                AppLogger.logWarn("ROSTER", "Could not look up nickname for " + uin, ex);
+            }
+        }
+        publishPresence(uin);
     }
 
     public synchronized void addContactToServer(Contact contact, boolean requestAuth) throws IOException {
@@ -1025,6 +1298,9 @@ public final class IcqGateway {
     }
 
     public synchronized void renameContactOnServer(Contact contact, String newName) throws IOException {
+        if (GroupChats.active(appContext).contains(contact.getUin())) {
+            throw new IOException("Group names can only be changed in group management");
+        }
         roster.renameContactOnServer(contact, newName);
     }
 
@@ -1101,6 +1377,12 @@ public final class IcqGateway {
 
         AppLogger.log("SNAC", "<- family=" + hexWord(family) + " cmd=" + hexWord(command) + " len=" + (data == null ? 0 : data.length));
 
+        GroupCreation creation = groupCreation;
+        if (family == 0x0015 && command == 1 && creation != null
+                && creation.reference() == packet.getReference() && ConnectionState.isCurrent(creation.attempt())) {
+            creation.result().completeExceptionally(new IOException("Group creation is not supported by this server"));
+            return;
+        }
         if (command == 1 && replies.commands.reject(family, packet.getReference())) return;
         if (family == 1 && command == 0x000F) {
             observeOwnStatus(replies, packet.getReference(), data);
@@ -1108,6 +1390,13 @@ public final class IcqGateway {
         }
         if (family == 0x13 && command == 0x000E
                 && replies.commands.rosterAck(packet.getReference(), data != null && data.length >= 2 && getWord(data, 0) == 0)) {
+            return;
+        }
+        if (family == 0x0002 && (command == 0x0006 || command == 0x0001)
+                && replies.registrationReads.wasUsed(packet.getReference())) {
+            var registration = replies.registrationReads.find(packet.getReference());
+            if (registration != null) registration.complete(command == 0x0006
+                    ? org.jimm.legacy.protocol.OscarUserInfo.registrationMillis(data, registration.context()) : 0L);
             return;
         }
         if (family == 0x0002 && command == 0x0006) {
@@ -1190,7 +1479,7 @@ public final class IcqGateway {
     private void handleFromIcqSrv(SessionReplies replies, FromIcqSrvPacket packet) {
         AppLogger.log("ICQSRV", "<- subcmd=" + hexWord(packet.getSubcommand()) + " len=" + (packet.getData() == null ? 0 : packet.getData().length));
         if (packet.getSubcommand() == FromIcqSrvPacket.SRV_META_SUBCMD) {
-            meta.receive(replies, packet);
+            if (!receiveGroupCreation(packet)) meta.receive(replies, packet);
             return;
         }
         if (packet.getSubcommand() == FromIcqSrvPacket.SRV_DONEOFFLINEMSGS_SUBCMD) {
@@ -1219,7 +1508,7 @@ public final class IcqGateway {
         if (14 + textLen > buf.length) {
             return;
         }
-        String text = new String(buf, 14, textLen, StandardCharsets.ISO_8859_1).replace('\r', '\n');
+        String text = org.jimm.legacy.protocol.LegacyText.decodeTerminated(buf, 14, textLen).replace('\r', '\n');
         onIncomingText(fromUin, text, null, false);
     }
 
@@ -1268,9 +1557,14 @@ public final class IcqGateway {
                     parseFormat1Message(fromUin, msgBuf);
                 } else if (format == 0x0002) {
                     if (OscarFileTransfer.matches(msgBuf)) {
-                        fileTransfers.handleIncoming(selfUin, mainSessionAttempt, fromUin, copyBytes(buf, 0, 8), msgBuf);
+                        fileTransfers.handleIncoming(selfUin, sessionProfile, mainSessionAttempt, fromUin, copyBytes(buf, 0, 8), msgBuf);
                     } else if (!handleXtrazRequest(fromUin, copyBytes(buf, 0, 8), msgBuf)) {
                         long cookie = java.nio.ByteBuffer.wrap(buf).getLong();
+                        var encrypted = org.jimm.legacy.protocol.QipProtectedText.readMessage(msgBuf, cookie);
+                        if (encrypted != null) {
+                            onIncomingText(fromUin, encrypted.ciphertext(), new PeerReceipt(cookie, encrypted.sequence()), true, true);
+                            return;
+                        }
                         var message = RelayText.readMessage(msgBuf, cookie);
                         if (message != null) {
                             onIncomingText(fromUin, message.text().replace('\r', '\n'),
@@ -1411,7 +1705,8 @@ public final class IcqGateway {
             fileName = "unknown.bin";
         }
 
-        appendSystemNotice(fromUin, "Incoming file offer: " + fileName + " (direct connection)");
+        appendSystemNotice(fromUin, org.jimm.android.JimmApp.localizedContext(appContext)
+                .getString(R.string.chat_notice_direct_file, fileName));
         AppLogger.log("FILE", "Incoming file offer from " + fromUin + ": " + fileName);
     }
 
@@ -1449,7 +1744,7 @@ public final class IcqGateway {
     private synchronized void sendFilterReply(long attempt, String peer, String reply) {
         if (!ConnectionState.isCurrent(attempt) || mainSessionAttempt != attempt || mainSession == null) return;
         try {
-            messages.sendFilterReply(peer, reply);
+            messages.sendChannelOne(peer, reply);
         } catch (IOException ex) {
             AppLogger.logWarn("MSG", "Could not send anti-spam reply", ex);
         }
@@ -1500,12 +1795,129 @@ public final class IcqGateway {
                     AppLogger.log("NOTIFY", "Marked messages read from notification");
                     if (app.firstUnreadMessage(peer) == null) MessageNotifications.clear(appContext, peer);
                 }
-                IncomingMessageDelegate delegate = incomingMessageDelegate;
-                if (delegate != null) delegate.onNewMessage(peer);
+                publishMessage(peer);
             } finally {
                 completed.run();
             }
         });
+    }
+
+    private final GroupStatusUpdates groupStatusUpdates = new GroupStatusUpdates();
+
+    private void observeGroupStatus(String peer, GroupStatusUpdates.Kind kind) {
+        AppState state = AppState.get(appContext);
+        if (!new GroupChats(appContext, state.historyScope()).contains(peer)) return;
+        Contact contact = state.findContact(peer);
+        if (contact == null) return;
+        String status = kind == GroupStatusUpdates.Kind.PRESENCE ? contact.getStatus() : contact.getXStatus();
+        long time = android.os.SystemClock.elapsedRealtime();
+        var key = new GroupStatusUpdates.Key(mainSessionAttempt, peer, kind);
+        incomingEvents.execute(() -> groupStatusUpdates.observed(key, time, status));
+    }
+
+    private boolean enqueueGroupStatusNotice(String text, String peer, String account, String scope, long attempt,
+                                             long received, long receivedAt, long revision, SharedPreferences revisions,
+                                             GroupChats groups) {
+        String[] parts = text.split(":", 4);
+        if (parts.length != 3 || !parts[0].equals("SYS") || !GroupChats.validUin(parts[2])) return false;
+        GroupStatusUpdates.Kind kind = switch (parts[1]) {
+            case "CHANGE_STATUS" -> GroupStatusUpdates.Kind.PRESENCE;
+            case "CHANGE_XSTATUS" -> GroupStatusUpdates.Kind.EXTENDED;
+            default -> null;
+        };
+        if (kind == null) return false;
+        var key = new GroupStatusUpdates.Key(attempt, peer, kind);
+        var notice = new GroupStatusUpdates.Notice(receivedAt / 1_000_000L, status -> {
+            AppState state = AppState.get(appContext);
+            synchronized (state) {
+                if (!scope.equals(state.historyScope()) || !account.equals(selfUin) || state.isIgnored(peer)
+                        || revisions.getLong(scope.isEmpty() ? account : scope, 0) != revision || state.clearedSinceReceipt(peer, receivedAt)) return;
+                saveIncomingGroupText(state, groups, account, peer, status.isEmpty() ? text : text + ":" + status, received);
+            }
+        });
+        if (groupStatusUpdates.waitForStatus(key, notice)) {
+            userInfoTimeout.postDelayed(() -> incomingEvents.execute(() -> groupStatusUpdates.expire(key, notice)),
+                    GroupStatusUpdates.WINDOW_MS);
+        }
+        return true;
+    }
+
+    private void saveIncomingGroupText(AppState state, GroupChats groups, String account, String peer, String text, long received) {
+        ChatMessage message = groups.receive(appContext, peer, account, text, received);
+        if (message == null) return;
+        Contact contact = state.findContact(peer);
+        if (contact == null) {
+            contact = new Contact(peer, peer, "Unknown", true);
+            state.addContact(contact);
+        }
+        boolean changedName = text.startsWith("SYS:CHANGE_NAME:");
+        if (changedName) groups.restoreContactName(contact, null);
+        state.addMessage(message);
+        state.save(appContext);
+        if (message.isIncoming()) MessageNotifications.show(appContext, account, peer, message.getText(), received);
+        publishMessage(peer);
+        if (changedName) {
+            long attempt = mainSessionAttempt;
+            String scope = state.historyScope();
+            incomingEvents.execute(() -> {
+                try {
+                    syncGroupAlias(scope, attempt, peer);
+                } catch (IOException ex) {
+                    AppLogger.logWarn("GROUP", "Could not synchronize group nickname for " + peer, ex);
+                }
+            });
+            publishPresence(peer);
+        }
+    }
+
+    private record GroupDiscovery(long attempt, long expires, String announcement,
+                                  java.util.Map<String, GroupChats.Role> members) {}
+    // Accessed by the serialized incoming-event worker.
+    private final java.util.Map<String, GroupDiscovery> groupDiscoveries = new java.util.HashMap<>();
+
+    private boolean discoverInvitedGroup(long attempt, String account, String scope, String peer,
+                                         String text, long received, GroupChats groups) throws IOException {
+        if (!peer.matches("[1-9][0-9]{8}") || groups.contains(peer)) return false;
+        long now = android.os.SystemClock.elapsedRealtime();
+        groupDiscoveries.values().removeIf(probe -> probe.attempt() != attempt || probe.expires() < now);
+        var probe = groupDiscoveries.get(peer);
+        if (probe == null && GroupProtocol.announcesMembership(text, account)) {
+            synchronized (this) {
+                requireGroupSession(account, scope);
+                if (attempt != mainSessionAttempt || !ConnectionState.isCurrent(attempt)) return false;
+                messages.sendChannelOne(peer, "%MEMBERS");
+            }
+            groupDiscoveries.put(peer, new GroupDiscovery(attempt, now + 15_000, text, new java.util.TreeMap<>()));
+            return true;
+        }
+        if (probe == null) return false;
+        var batch = GroupProtocol.readMembers(text);
+        if (batch.isEmpty()) return false;
+        probe.members().putAll(batch);
+        if (probe.members().containsKey(account) && probe.members().containsValue(GroupChats.Role.OWNER)) {
+            groups.discovered(peer, probe.members(), batch.size() == 100, received);
+            groupDiscoveries.remove(peer);
+            AppState state = AppState.get(appContext);
+            synchronized (state) {
+                if (scope.equals(state.historyScope())) {
+                    if (state.findContact(peer) == null) state.addContact(new Contact(peer, peer, "Unknown", true));
+                    ChatMessage notice = groups.receive(appContext, peer, account, probe.announcement(), received);
+                    if (notice != null) state.addMessage(notice);
+                    state.save(appContext);
+                }
+            }
+            try {
+                refreshContactNickname(peer);
+            } catch (IOException ex) {
+                AppLogger.logWarn("GROUP", "Could not look up group nickname: " + peer, ex);
+            }
+            AppLogger.log("GROUP", "Recognized an invited group: " + peer);
+            publishPresence(peer);
+            publishMessage(peer);
+        } else if (batch.size() < 100) {
+            groupDiscoveries.remove(peer);
+        }
+        return true;
     }
 
     private void onIncomingText(String fromUin, String text) {
@@ -1517,6 +1929,10 @@ public final class IcqGateway {
     }
 
     private void onIncomingText(String fromUin, String text, PeerReceipt receipt, boolean live) {
+        onIncomingText(fromUin, text, receipt, live, false);
+    }
+
+    private void onIncomingText(String fromUin, String text, PeerReceipt receipt, boolean live, boolean protectedText) {
         long attempt = mainSessionAttempt;
         if (!ConnectionState.isCurrent(attempt)) return;
         String account = selfUin;
@@ -1526,21 +1942,39 @@ public final class IcqGateway {
         }
         var settings = PreferenceManager.getDefaultSharedPreferences(appContext);
         var revisions = appContext.getSharedPreferences("local_account_data", Context.MODE_PRIVATE);
-        long revision = revisions.getLong(account, 0);
         long received = System.currentTimeMillis();
         long receivedAt = android.os.SystemClock.elapsedRealtimeNanos();
-        if (live && settings.getBoolean(IncomingTextFilter.LIMIT_FLOOD, false)
-                && !incomingTextFilter.allowLiveMessage(attempt, fromUin, android.os.SystemClock.elapsedRealtime())) return;
+        String scope = AppState.get(appContext).historyScope();
+        long revision = revisions.getLong(scope.isEmpty() ? account : scope, 0);
+        var groupChats = new GroupChats(appContext, scope);
+        boolean group = groupChats.contains(fromUin);
         incomingEvents.execute(() -> {
             try {
                 AppState state = AppState.get(appContext);
+                if (!ConnectionState.isCurrent(attempt) || !scope.equals(state.historyScope())
+                        || !account.equals(settings.getString("acc_uin", "").trim()) || state.isIgnored(fromUin)) return;
+                try {
+                    if (!protectedText && discoverInvitedGroup(attempt, account, scope, fromUin, text, received, groupChats)) return;
+                } catch (IOException ex) {
+                    AppLogger.logWarn("GROUP", "Could not check group membership for " + fromUin, ex);
+                }
+                if (live && !groupChats.contains(fromUin) && settings.getBoolean(IncomingTextFilter.LIMIT_FLOOD, false)
+                        && !incomingTextFilter.allowLiveMessage(attempt, fromUin, android.os.SystemClock.elapsedRealtime())) return;
                 String filterReply = null;
                 boolean filtered = false;
                 boolean answered = false;
                 synchronized (state) {
                     if (!account.equals(settings.getString("acc_uin", "").trim())
-                            || revisions.getLong(account, 0) != revision || state.isIgnored(fromUin)
+                            || revisions.getLong(scope.isEmpty() ? account : scope, 0) != revision || state.isIgnored(fromUin)
                             || state.clearedSinceReceipt(fromUin, receivedAt)) return;
+                    if (!scope.equals(state.historyScope())) return;
+                    if (!protectedText && (group || groupChats.contains(fromUin))) {
+                        if (!live || !enqueueGroupStatusNotice(text, fromUin, account, scope, attempt,
+                                received, receivedAt, revision, revisions, groupChats)) {
+                            saveIncomingGroupText(state, groupChats, account, fromUin, text, received);
+                        }
+                        return;
+                    }
                     Contact contact = state.findContact(fromUin);
                     boolean unknown = (contact == null || contact.getServerItemId() == 0)
                             && !isTrustedSender(account, fromUin) && !incomingTextFilter.isVerified(attempt, fromUin);
@@ -1565,7 +1999,8 @@ public final class IcqGateway {
                     }
                     if (!filtered) {
                         if (contact == null) state.addContact(new Contact(fromUin, fromUin, "Unknown", true));
-                        state.addMessage(new ChatMessage(fromUin, text, received, true, false));
+                        state.addMessage(protectedText ? ChatMessage.protectedMessage(fromUin, text, received, true)
+                                : new ChatMessage(fromUin, text, received, true, false));
                         state.save(appContext);
                     }
                 }
@@ -1575,12 +2010,12 @@ public final class IcqGateway {
                     return;
                 }
                 if (!account.equals(settings.getString("acc_uin", "").trim())
-                        || revisions.getLong(account, 0) != revision || state.clearedSinceReceipt(fromUin, receivedAt)) return;
+                        || revisions.getLong(scope.isEmpty() ? account : scope, 0) != revision || state.clearedSinceReceipt(fromUin, receivedAt)) return;
                 if (receipt != null) acknowledgePeer(attempt, fromUin, receipt);
                 AppLogger.log("MSG", "Incoming message from " + fromUin + " (" + text.length() + " characters)");
-                MessageNotifications.show(appContext, account, fromUin, text, received);
-                IncomingMessageDelegate delegate = incomingMessageDelegate;
-                if (delegate != null) delegate.onNewMessage(fromUin);
+                MessageNotifications.show(appContext, account, fromUin, protectedText
+                        ? org.jimm.android.JimmApp.localizedContext(appContext).getString(R.string.chat_protected_message) : text, received);
+                publishMessage(fromUin);
             } catch (RuntimeException ex) {
                 offlineStorageFailedAttempt = attempt;
                 AppLogger.logError("MSG", "Could not process incoming message", ex);
@@ -1606,18 +2041,30 @@ public final class IcqGateway {
             return;
         }
         String uin = new String(buf, 1, uinLen, StandardCharsets.ISO_8859_1);
-        appendSystemNotice(uin, "You were added to contact list");
+        appendSystemNotice(uin, org.jimm.android.JimmApp.localizedContext(appContext).getString(R.string.chat_notice_added));
         AppLogger.log("AUTH", "Added-you notification from " + uin);
     }
 
     private void appendSystemNotice(String uin, String text) {
+        appendSystemNotice(uin, null, text);
+    }
+
+    private void appendSystemNotice(String uin, String id, String text) {
+        appendSystemNotice(uin, id, text, null);
+    }
+
+    private void appendSystemNotice(String uin, String id, String text, android.net.Uri attachment) {
         AppState st = AppState.get(appContext);
         if (st.isIgnored(uin)) return;
         if (st.findContact(uin) == null) {
             st.addContact(new Contact(uin, uin, "Unknown", false));
         }
-        st.addMessage(new ChatMessage(uin, text, System.currentTimeMillis(), true, false));
+        long time = System.currentTimeMillis();
+        st.addMessage(id == null ? ChatMessage.systemNotice(uin, text, time, true, false)
+                : attachment == null ? ChatMessage.systemNotice(id, uin, text, time, true, false)
+                : ChatMessage.attachmentNotice(id, uin, text, time, true, attachment.toString()));
         st.save(appContext);
+        publishMessage(uin);
     }
 
     private void sendClientUserInfo() throws IOException {
@@ -1636,6 +2083,8 @@ public final class IcqGateway {
         caps.write(CAP_XTRAZ, 0, CAP_XTRAZ.length);
         caps.write(CAP_VERSION, 0, CAP_VERSION.length);
         caps.write(OscarFileTransfer.CAPABILITY, 0, OscarFileTransfer.CAPABILITY.length);
+        byte[] qipProtected = org.jimm.legacy.protocol.QipProtectedText.capability();
+        caps.write(qipProtected, 0, qipProtected.length);
         AppState state = AppState.get(appContext);
         byte[] xStatus = QipXStatus.fromName(state.getXStatus()).capability();
         caps.write(xStatus, 0, xStatus.length);
@@ -1745,17 +2194,17 @@ public final class IcqGateway {
             return;
         }
         pendingOffers.put(offer.getId(), offer);
-        FileTransfers.offer(account, offer);
-        FileOfferDelegate delegate = fileOfferDelegate;
-        if (delegate != null) delegate.onFileOffer(offer);
-        else if (!ChatNotifications.isMuted(appContext, offer.getFromUin())) showFileOfferNotification(offer, false);
+        FileTransfers.offer(sessionProfile, offer);
+        appendSystemNotice(offer.getFromUin(), "file-offer-" + offer.getId(), org.jimm.android.JimmApp.localizedContext(appContext)
+                .getString(R.string.chat_notice_incoming_file, offer.getFileName(), offer.getTotalSize()));
+        publishFileOfferToUi(sessionProfile, offer);
+        if (!ChatNotifications.isMuted(appContext, offer.getFromUin())) showFileOfferNotification(offer, false);
     }
 
-    private void recordIncomingFile(long attempt, String peer, String name, int size) {
+    private void recordIncomingFile(long attempt, PendingFileOffer offer, String name, int size, android.net.Uri document) {
         if (!ConnectionState.isCurrent(attempt)) return;
-        appendSystemNotice(peer, "File received: " + name + " (" + size + " bytes)");
-        IncomingMessageDelegate delegate = incomingMessageDelegate;
-        if (delegate != null) delegate.onNewMessage(peer);
+        appendSystemNotice(offer.getFromUin(), "file-" + offer.getId(), org.jimm.android.JimmApp.localizedContext(appContext)
+                .getString(R.string.chat_notice_received_file, name, size), document);
     }
 
     private void finishFileOffer(PendingFileOffer offer) {
@@ -1781,7 +2230,10 @@ public final class IcqGateway {
                 nm.createNotificationChannel(ch);
             }
 
-            Intent acceptIntent = org.jimm.android.ReceiveFileActivity.intent(appContext, offer.getId());
+            Intent acceptIntent = new Intent(appContext, org.jimm.android.ChatActivity.class)
+                    .putExtra(org.jimm.android.ChatActivity.EXTRA_CONTACT_UIN, offer.getFromUin())
+                    .putExtra(org.jimm.android.ChatActivity.EXTRA_FILE_OFFER_ID, offer.getId())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             Intent rejectIntent = new Intent(appContext, FileOfferReceiver.class).setAction(receiving
                     ? FileOfferReceiver.ACTION_CANCEL : FileOfferReceiver.ACTION_REJECT)
                     .putExtra(FileOfferReceiver.EXTRA_OFFER_ID, offer.getId());
@@ -1887,10 +2339,9 @@ public final class IcqGateway {
     }
 
     private void handleRosterResponse(SnacPacket packet) {
-        SsiRoster.RosterRead result = roster.readRoster(packet, privacySessionHost + "|" + selfUin);
+        SsiRoster.RosterRead result = roster.readRoster(packet, sessionProfile);
         if (result.updated()) {
-            ContactStatusDelegate delegate = contactStatusDelegate;
-            if (delegate != null) delegate.onStatusChanged("");
+            publishPresence("");
         }
         if (result.last()) {
             if (!result.complete()) {
@@ -1920,6 +2371,7 @@ public final class IcqGateway {
                 new Thread(() -> {
                     registerPresence(session, attempt);
                     applyDefaultPrivacy(session);
+                    finishPendingGroupSetup(session, attempt);
                 }, "restore-roster").start();
             }
         } catch (IOException ex) {
@@ -1928,13 +2380,54 @@ public final class IcqGateway {
         }
     }
 
+    private synchronized void finishPendingGroupSetup(MainSession session, long attempt) {
+        if (mainSession != session || !ConnectionState.isCurrent(attempt)) return;
+        String scope = AppState.get(appContext).historyScope();
+        var groups = new GroupChats(appContext, scope);
+        for (String group : groups.groups()) {
+            if (!groups.closed(group) && groups.name(group).isEmpty()) {
+                try {
+                    refreshContactNickname(group);
+                } catch (IOException ex) {
+                    AppLogger.logWarn("GROUP", "Could not reload group name: " + group, ex);
+                }
+            }
+            try {
+                acceptNewGroupAuthorization(selfUin, scope, group);
+            } catch (IOException ex) {
+                AppLogger.logWarn("GROUP", "Could not finish group authorization: " + group, ex);
+            }
+            try {
+                addCreatedGroupContact(selfUin, scope, group);
+                if (!groups.closed(group)) syncGroupAlias(scope, attempt, group);
+            } catch (IOException ex) {
+                AppLogger.logWarn("GROUP", "Could not synchronize the group roster entry: " + group, ex);
+            }
+        }
+    }
+
+    private synchronized void syncGroupAlias(String scope, long attempt, String group) throws IOException {
+        AppState state = AppState.get(appContext);
+        if (!ConnectionState.isCurrent(attempt) || !scope.equals(state.historyScope())) return;
+        var contact = state.findContact(group);
+        if (contact == null) return;
+        var groups = new GroupChats(appContext, scope);
+        String previousName = contact.getName();
+        groups.restoreContactName(contact, null);
+        if (!java.util.Objects.equals(previousName, contact.getName())) {
+            state.save(appContext);
+            publishPresence(group);
+        }
+        roster.syncGroupAlias(contact, groups.name(group));
+    }
+
     private synchronized void applyDefaultPrivacy(MainSession session) {
         synchronized (startup) {
             if (session != mainSession || !roster.needsDefaultPrivacy()) {
                 return;
             }
         }
-        String account = privacySessionHost + "|" + selfUin;
+        String account = sessionProfile;
         if (!privacyDefaultsAttempted.add(account)) {
             return;
         }
@@ -2008,10 +2501,10 @@ public final class IcqGateway {
         }
     }
 
-    private HostPort parseHostPort(String server) {
+    private HostPort parseHostPort(String server) throws IOException {
         String s = server == null ? "" : server.trim();
         if (s.isEmpty()) {
-            return new HostPort("login.icq.com", 5190);
+            throw new IOException("Authorization server did not return a BOS address");
         }
         int colon = s.lastIndexOf(':');
         if (colon > 0 && colon < s.length() - 1) {

@@ -41,7 +41,10 @@
     <string name="profile_add_past">Добавить сведения о прошлом</string>
     <string name="profile_past_description">Сведения о прошлом</string>
     <string name="profile_remove_entry">Удалить запись</string>
-    <string name="profile_optional_category_code">Код категории (необязательно)</string>
+    <string name="profile_category">Категория</string>
+    <string name="profile_no_category">Без категории</string>
+    <string name="profile_unknown_category">Неизвестная категория (код %1$s)</string>
+    <string name="chat_notifications_muted">Уведомления отключены</string>
     <string name="profile_country_unknown">Неизвестная страна (%1$s)</string>
     <string name="profile_valid_email">Введите корректный адрес электронной почты</string>
     <string name="birthday_enabled">Шарик дня рождения включён</string>
@@ -141,6 +144,7 @@
     <string name="transfer_needs_ipv4">Для прямой передачи нужен локальный IPv4-адрес</string>
     <string name="profile_device_android">Устройство Android</string>
     <string name="roster_error_code">Сервер отклонил изменение списка контактов (код %1$s)</string>
+    <string name="roster_authorization_required">Сервер требует авторизацию для изменения этого контакта (0x000E).</string>
     <string name="profile_about_user_tab">О пользователе</string>
     <string name="profile_about_me_tab">О себе</string>
     <string name="logs_clear">Очистить журнал</string>
@@ -163,4 +167,10 @@
     <string name="add_contact_on_accept">Добавлять контакт при принятии запроса</string>
     <string name="add_contact_on_accept_summary">Добавлять отправителя в список контактов после принятия его запроса авторизации.</string>
     <string name="auth_accepted_add_failed">Запрос принят. Добавить контакт не удалось: %1$s</string>
+    <plurals name="chat_unread_badge">
+        <item quantity="one">%d непрочитанное сообщение</item>
+        <item quantity="few">%d непрочитанных сообщения</item>
+        <item quantity="many">%d непрочитанных сообщений</item>
+        <item quantity="other">%d непрочитанных сообщений</item>
+    </plurals>
 </resources>

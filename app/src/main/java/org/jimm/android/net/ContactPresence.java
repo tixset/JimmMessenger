@@ -27,11 +27,14 @@ final class ContactPresence {
     private final Context appContext;
     private final BiConsumer<String, Boolean> relayCapability;
     private final Consumer<String> changed;
+    private final BiConsumer<String, GroupStatusUpdates.Kind> statusChanged;
 
-    ContactPresence(Context appContext, BiConsumer<String, Boolean> relayCapability, Consumer<String> changed) {
+    ContactPresence(Context appContext, BiConsumer<String, Boolean> relayCapability, Consumer<String> changed,
+                    BiConsumer<String, GroupStatusUpdates.Kind> statusChanged) {
         this.appContext = appContext;
         this.relayCapability = relayCapability;
         this.changed = changed;
+        this.statusChanged = statusChanged;
     }
 
     void handleUserOnline(byte[] buf) {
@@ -53,6 +56,7 @@ final class ContactPresence {
             contact = new Contact(uin, uin, "Online", true);
             st.addContact(contact);
         }
+        contact.setRegistrationMillis(org.jimm.legacy.protocol.OscarUserInfo.registrationMillis(buf, uin));
         int marker = 1 + uinLen + 2;
         int tlvCount = getWord(buf, marker);
         marker += 2;
@@ -84,9 +88,9 @@ final class ContactPresence {
                 break;
             }
             if (type == 0x0003 && len == 4) {
-                signonSeconds = Integer.toUnsignedLong(getDword(buf, marker));
+                signonSeconds = (getDword(buf, marker) & 0xFFFFFFFFL);
             } else if (type == 0x000F && len == 4) {
-                onlineSeconds = Integer.toUnsignedLong(getDword(buf, marker));
+                onlineSeconds = (getDword(buf, marker) & 0xFFFFFFFFL);
             }
             if (type == 0x000A && len >= 4) {
                 contact.setDcExternalIp(ipFromDword(getDword(buf, marker)));
@@ -173,6 +177,7 @@ final class ContactPresence {
             if (RelayText.advertised(capabilitiesOld)) relayCapability.accept(uin, true);
             else relayCapability.accept(uin, false);
             contact.setClient(OscarClient.fromCapabilities(capabilitiesOld));
+            contact.setQipProtectedText(org.jimm.legacy.protocol.QipProtectedText.advertised(capabilitiesOld));
             contact.setBirthdayCapability(IcqPresence.hasQipBirthdayCapability(capabilitiesOld));
         }
         QipXStatus advertisedXStatus = QipXStatus.fromCapabilities(capabilitiesOld);
@@ -222,7 +227,12 @@ final class ContactPresence {
         if (!statusTextAdvertised && xStatus.equals(contact.getXStatus())) {
             xStatusText = contact.getXStatusText();
         }
+        boolean presenceUpdated = fullStatusReceived && !status.equals(contact.getStatus());
+        boolean extendedUpdated = !xStatus.equals(contact.getXStatus())
+                || statusTextAdvertised && !xStatusText.equals(contact.getXStatusText());
         setContactStatus(uin, status, xStatus, xStatusText, contact.isAuthorized());
+        if (presenceUpdated) statusChanged.accept(uin, GroupStatusUpdates.Kind.PRESENCE);
+        if (extendedUpdated) statusChanged.accept(uin, GroupStatusUpdates.Kind.EXTENDED);
         if (hadOfflineStatus && !"Offline".equalsIgnoreCase(status) && !st.isIgnored(uin)) {
             EventSounds.presence(appContext, true);
         }

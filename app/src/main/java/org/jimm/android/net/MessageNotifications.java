@@ -26,6 +26,7 @@ final class MessageNotifications {
     private static final int MESSAGE_NOTIFICATION_ID = 1;
     private static final int SUMMARY_NOTIFICATION_ID = 2;
     private static final int TYPING_NOTIFICATION_ID = 3;
+    private static final int AUTHORIZATION_NOTIFICATION_ID = 4;
     static final String ACTION_READ = "org.jimm.android.action.MARK_MESSAGE_READ";
 
     private MessageNotifications() { }
@@ -38,7 +39,7 @@ final class MessageNotifications {
             NotificationManager nm = (NotificationManager) context.getApplicationContext()
                     .getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
-                String account = account(context);
+                String account = org.jimm.android.AccountStore.profile(context);
                 nm.cancel(tag(account, uin), MESSAGE_NOTIFICATION_ID);
                 nm.cancel(tag(account, uin), TYPING_NOTIFICATION_ID);
                 nm.cancel(uin, MESSAGE_NOTIFICATION_ID);
@@ -50,11 +51,21 @@ final class MessageNotifications {
     }
 
     static void show(Context appContext, String account, String fromUin, String text, long received) {
+        show(appContext, account, fromUin, text, received, false);
+    }
+
+    static void showAuthorization(Context appContext, String account, String fromUin, String text, long received) {
+        show(appContext, account, fromUin, text, received, true);
+    }
+
+    private static void show(Context appContext, String account, String fromUin, String text, long received,
+                             boolean authorization) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(appContext);
         boolean enabled = prefs.getBoolean("notif_enabled", true);
         if (!enabled || !account.equals(account(appContext)) || ChatNotifications.suppressMessage(appContext, fromUin)) {
             return;
         }
+        String profile = org.jimm.android.AccountStore.profile(prefs);
         boolean quiet = org.jimm.android.QuietHours.active(appContext);
         boolean soundEnabled = !quiet && prefs.getBoolean("notif_sound", true) && prefs.getBoolean("snd_message", true);
         int track = EventSounds.Event.MESSAGE.selection(appContext);
@@ -79,7 +90,7 @@ final class MessageNotifications {
 
         String scope = AppState.get(appContext).historyScope();
         Intent openChat = new Intent(appContext, ChatActivity.class)
-                .setData(actionUri(account, fromUin))
+                .setData(actionUri(profile, fromUin))
                 .putExtra(ChatActivity.EXTRA_CONTACT_UIN, fromUin)
                 .putExtra(ChatActivity.EXTRA_HISTORY_SCOPE, scope)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -92,17 +103,18 @@ final class MessageNotifications {
 
         Context localized = JimmApp.localizedContext(appContext);
         Intent markRead = new Intent(appContext, MessageNotificationReceiver.class)
-                .setAction(ACTION_READ).setData(actionUri(account, fromUin).buildUpon()
+                .setAction(ACTION_READ).setData(actionUri(profile, fromUin).buildUpon()
                         .appendPath(Long.toString(received)).build())
                 .putExtra("account", account).putExtra("scope", scope).putExtra("peer", fromUin).putExtra("through", received);
         PendingIntent markReadPi = PendingIntent.getBroadcast(appContext, 0, markRead, piFlags);
         android.app.Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            String channelId = quiet ? MESSAGE_CHANNEL_ID + "_quiet" : MESSAGE_CHANNEL_ID + "_" + (soundEnabled ? track : "silent")
+            String category = authorization ? "jimm_authorization" : MESSAGE_CHANNEL_ID;
+            String channelId = quiet ? category + "_quiet" : category + "_" + (soundEnabled ? track : "silent")
                     + (vibrateEnabled ? "_vibrate" : "");
             NotificationChannel ch = new NotificationChannel(
                     channelId,
-                    JimmApp.localizedContext(appContext).getString(R.string.sound_incoming_channel),
+                    localized.getString(authorization ? R.string.auth_requests_title : R.string.sound_incoming_channel),
                     quiet ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_HIGH
             );
             ch.enableVibration(vibrateEnabled);
@@ -129,36 +141,48 @@ final class MessageNotifications {
         String preview = prefs.getString("notif_preview", "full");
         String body = text == null ? "" : text;
         if (body.length() > 200) body = body.substring(0, 200) + "…";
-        String generic = localized.getString(R.string.notification_new_message);
+        String generic = localized.getString(authorization ? R.string.auth_requests_title : R.string.notification_new_message);
         if (!"full".equals(preview)) body = generic;
         if ("generic".equals(preview)) displayName = localized.getString(R.string.app_name);
 
         builder.setSmallIcon(R.drawable.ic_menu_unread_message)
                 .setContentTitle(displayName)
                 .setContentText(body)
-                .setContentIntent(openChatPi)
                 .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
-                .setGroup(group(account));
+                .setAutoCancel(true).setWhen(received);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             builder.setGroupAlertBehavior(android.app.Notification.GROUP_ALERT_CHILDREN);
         }
-        builder.setAutoCancel(true).setWhen(received).addAction(android.R.drawable.ic_menu_agenda,
-                localized.getString(R.string.notification_mark_read), markReadPi);
-        nm.notify(tag(account, fromUin), MESSAGE_NOTIFICATION_ID, builder.build());
+        if (authorization) {
+            var openRequests = new Intent(appContext, org.jimm.android.AuthorizationRequestsActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            builder.setContentIntent(PendingIntent.getActivity(appContext, 0, openRequests, piFlags));
+            nm.notify(tag(profile, fromUin), AUTHORIZATION_NOTIFICATION_ID, builder.build());
+            return;
+        }
+        builder.setGroup(group(profile)).setContentIntent(openChatPi)
+                .addAction(android.R.drawable.ic_menu_agenda, localized.getString(R.string.notification_mark_read), markReadPi);
+        nm.notify(tag(profile, fromUin), MESSAGE_NOTIFICATION_ID, builder.build());
         org.jimm.android.logging.AppLogger.log("NOTIFY", quiet ? "Message notification posted during quiet hours"
                 : "Message notification posted");
-        updateSummary(appContext, nm, account, fromUin, null);
+        updateSummary(appContext, nm, profile, fromUin, null);
+    }
+
+    static void clearAuthorization(Context context, String account, String group) {
+        var manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel(tag(org.jimm.android.AccountStore.profile(context), group), AUTHORIZATION_NOTIFICATION_ID);
     }
 
     static void clearTyping(Context context, String peer) {
         var manager = context.getSystemService(NotificationManager.class);
-        if (manager != null) manager.cancel(tag(account(context), peer), TYPING_NOTIFICATION_ID);
+        if (manager != null) manager.cancel(tag(org.jimm.android.AccountStore.profile(context), peer), TYPING_NOTIFICATION_ID);
     }
 
     static void showTyping(Context context, String account, String peer) {
+        String profile = org.jimm.android.AccountStore.profile(context);
         var prefs = PreferenceManager.getDefaultSharedPreferences(context);
         if (!account.equals(account(context)) || !prefs.getBoolean("notif_enabled", true)
-                || ChatNotifications.isChatVisible(account, peer) || ChatNotifications.isMuted(context, peer)
+                || ChatNotifications.isChatVisible(profile, peer) || ChatNotifications.isMuted(context, peer)
                 || AppState.get(context).firstUnreadMessage(peer) != null) return;
         var manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
@@ -179,7 +203,7 @@ final class MessageNotifications {
         boolean hideName = "generic".equals(prefs.getString("notif_preview", "full"));
         String name = hideName ? localized.getString(R.string.app_name)
                 : Contact.labelWithUin(peer, contact == null ? null : contact.getName());
-        var open = new Intent(context, ChatActivity.class).setData(actionUri(account, peer))
+        var open = new Intent(context, ChatActivity.class).setData(actionUri(profile, peer))
                 .putExtra(ChatActivity.EXTRA_CONTACT_UIN, peer)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         builder.setSmallIcon(R.drawable.ic_status_typing_notification).setContentTitle(name)
@@ -188,7 +212,7 @@ final class MessageNotifications {
                 .setContentIntent(PendingIntent.getActivity(context, peer.hashCode(), open,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
                 .setShowWhen(false).setOnlyAlertOnce(true).setAutoCancel(true);
-        manager.notify(tag(account, peer), TYPING_NOTIFICATION_ID, builder.build());
+        manager.notify(tag(profile, peer), TYPING_NOTIFICATION_ID, builder.build());
         org.jimm.android.logging.AppLogger.log("NOTIFY", "Typing notification posted");
     }
 
@@ -198,7 +222,8 @@ final class MessageNotifications {
         String group = group(account);
         for (var entry : nm.getActiveNotifications()) {
             String tag = entry.getTag();
-            if ((entry.getId() == TYPING_NOTIFICATION_ID && tag != null && tag.startsWith(account + "/"))
+            if (((entry.getId() == TYPING_NOTIFICATION_ID || entry.getId() == AUTHORIZATION_NOTIFICATION_ID)
+                    && tag != null && tag.startsWith(account + "/"))
                     || group.equals(entry.getNotification().getGroup())
                     || (entry.getId() == MESSAGE_NOTIFICATION_ID && tag != null && tag.matches("[0-9]{1,10}"))) {
                 nm.cancel(tag, entry.getId());

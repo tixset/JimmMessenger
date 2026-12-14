@@ -22,7 +22,7 @@ final class CredentialStore {
     private CredentialStore() {}
 
     static synchronized void migrate(SharedPreferences prefs) {
-        String active = prefs.getString("acc_uin", "").trim();
+        String active = AccountStore.profile(prefs);
         var legacyKeys = new ArrayList<String>();
         for (String key : prefs.getAll().keySet()) {
             if (key.equals(ACTIVE_PASSWORD) || key.equals("acc_proxy_password") || key.equals("net_proxy_password")
@@ -46,7 +46,7 @@ final class CredentialStore {
     }
 
     static synchronized String password(SharedPreferences prefs) {
-        String uin = prefs.getString("acc_uin", "").trim();
+        String uin = AccountStore.profile(prefs);
         return read(prefs, uin.isEmpty() ? ACTIVE_PASSWORD : accountKey(uin, false));
     }
 
@@ -63,7 +63,7 @@ final class CredentialStore {
     }
 
     static synchronized void savePassword(SharedPreferences prefs, String password) {
-        String uin = prefs.getString("acc_uin", "").trim();
+        String uin = AccountStore.profile(prefs);
         if (uin.isEmpty()) throw new IllegalArgumentException("Select an account first");
         SharedPreferences.Editor edit = prefs.edit();
         write(edit, accountKey(uin, false), password);
@@ -84,18 +84,8 @@ final class CredentialStore {
         }
     }
 
-    static synchronized void copyUnassigned(SharedPreferences prefs, SharedPreferences.Editor edit, String uin) {
-        for (boolean proxy : new boolean[]{false, true}) {
-            String unassigned = proxy ? "acc_proxy_password" : ACTIVE_PASSWORD;
-            String value = read(prefs, unassigned);
-            String key = accountKey(uin, proxy);
-            if (!value.isEmpty() && !prefs.contains(PREFIX + key)) write(edit, key, value);
-            edit.remove(PREFIX + unassigned);
-        }
-    }
-
     static String proxyKey(SharedPreferences prefs, String prefix) {
-        String uin = prefs.getString("acc_uin", "").trim();
+        String uin = AccountStore.profile(prefs);
         return prefix.equals("acc_proxy_") && !uin.isEmpty() ? accountKey(uin, true) : prefix + "password";
     }
 

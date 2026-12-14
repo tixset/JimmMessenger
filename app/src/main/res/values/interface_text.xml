@@ -16,8 +16,10 @@
     <string name="ui_chat_menu">Chat menu</string>
     <string name="ui_message">Message</string>
     <string name="ui_send">Send</string>
+    <string name="startup_screen">Startup screen</string>
+    <string name="account_profile_option">%1$d. UIN %2$s · %3$s</string>
     <string name="ui_main_menu">Main menu</string>
-    <string name="ui_jimm_logo">Jimm logo</string>
+    <string name="ui_jimm_logo">Jimm Messenger logo</string>
     <string name="ui_loading">Loading...</string>
     <string name="ui_cancel">Cancel</string>
     <string name="ui_logs">Logs</string>
@@ -61,8 +63,8 @@
     <string name="ui_set_your_own_server_address">Set your own server address</string>
     <string name="ui_port">Port</string>
     <string name="ui_proxy">Proxy</string>
-    <string name="ui_oscar_file_relay">OSCAR file relay</string>
-    <string name="ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t">Enter the OSCAR file relay hostname supplied by your server administrator. The relay uses port 5190. Leave empty to disable automatic outgoing relay fallback.</string>
+    <string name="ui_oscar_file_relay">File relay address</string>
+    <string name="ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t">Enter the OSCAR file relay hostname supplied by your server administrator. The default relay port is 5190. Leave empty to disable automatic outgoing relay fallback.</string>
     <string name="ui_connection">Connection</string>
     <string name="ui_auto_connect">Auto connect</string>
     <string name="ui_keep_connection">Keep connection</string>
@@ -80,7 +82,7 @@
     <string name="ui_about">About</string>
     <string name="ui_accounts">Accounts</string>
     <string name="ui_clear_local_data">Clear local data</string>
-    <string name="ui_remove_this_account_and_its_saved_connection_settings_from_jimm">Remove this account and its saved connection settings from Jimm?</string>
+    <string name="ui_remove_this_account_and_its_saved_connection_settings_from_jimm">Remove this account and its saved connection settings from Jimm Messenger?</string>
     <string name="ui_delete">Delete</string>
     <string name="ui_local_account_data_cleared">Local account data cleared</string>
     <string name="ui_authorization_requests_menu">Authorization requests menu</string>
@@ -146,6 +148,13 @@
     <string name="ui_interface_settings">Interface settings</string>
     <string name="ui_all_messages_in_this_account_s_local_chat_history_will_be_deleted_from_this">All messages in this account\'s local chat history will be deleted from this device.</string>
     <string name="ui_clear_history">Clear history</string>
+    <string name="ui_logs_loading">Loading logs…</string>
+    <string name="ui_logs_loading_older">Loading older entries…</string>
+    <string name="ui_logs_load_failed">Could not load the log</string>
+    <string name="ui_logs_copy_failed">Could not copy the full log. Use Save log to export it.</string>
+    <string name="ui_logs_file_saved">Log saved</string>
+    <string name="ui_logs_path_copied">File path copied</string>
+    <string name="ui_logs_path_copy_failed">Could not copy the file path</string>
     <string name="ui_no_logs_yet">No logs yet</string>
     <string name="ui_diagnostic_report_period">Diagnostic report period</string>
     <string name="ui_diagnostic_report_preview">Diagnostic report preview</string>
@@ -209,10 +218,6 @@
     <string name="ui_user_already_in_contact_list">User already in contact list</string>
     <string name="ui_display_name">Display name</string>
     <string name="ui_adding_to_roster">Adding to roster...</string>
-    <string name="ui_server_login_icq_com_5190_connection_timeout_30_sec_auto_reconnect_on">Server: login.icq.com:5190\nConnection timeout: 30 sec\nAuto reconnect: On</string>
-    <string name="ui_language_english_menu_style_classic_status_line_enabled">Language: English\nMenu style: Classic\nStatus line: Enabled</string>
-    <string name="ui_message_sound_on_online_sound_on_typing_sound_off">Message sound: On\nOnline sound: On\nTyping sound: Off</string>
-    <string name="ui_no_settings_available">No settings available.</string>
     <string name="ui_updating_server_privacy">Updating server privacy…</string>
     <string name="ui_server_privacy_confirmed">Server privacy confirmed</string>
     <string name="ui_delete_template">Delete template</string>
@@ -228,4 +233,7 @@
     <string name="ui_showing_search_directory_details">Showing search directory details</string>
     <string name="ui_user_details_copied">User details copied</string>
     <string name="ui_extended_status_text_optional">Extended status text (optional)</string>
+
+    <string name="ui_connection_notification">Connection status notification</string>
+    <string name="ui_oscar_file_relay_port">File relay port</string>
 </resources>

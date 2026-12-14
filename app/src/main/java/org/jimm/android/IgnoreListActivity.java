@@ -19,11 +19,14 @@ import java.util.List;
 public class IgnoreListActivity extends AppCompatActivity {
     private ListView list;
     private TextView status;
+    private ListedPeers peers;
+    private List<String> ignored = java.util.Collections.emptyList();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_add_list_screen);
+        peers = new ListedPeers(this, this::refresh);
 
         TextView title = findViewById(R.id.screenTitle);
         title.setText(R.string.ui_ignore_list);
@@ -31,15 +34,20 @@ public class IgnoreListActivity extends AppCompatActivity {
         status = findViewById(R.id.screenStatus);
         findViewById(R.id.screenBackButton).setOnClickListener(v -> finish());
         findViewById(R.id.screenAddButton).setOnClickListener(v -> showAddDialog());
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            String uin = (String) parent.getItemAtPosition(position);
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.ui_remove_from_ignore_list)
-                    .setMessage(getString(R.string.ignore_stop, uin))
-                    .setPositiveButton(R.string.ui_remove, (dialog, which) -> setIgnored(uin, false))
-                    .setNegativeButton(R.string.ui_cancel, null)
-                    .show();
+        list.setOnItemClickListener((parent, view, position, id) -> showActions(ignored.get(position)));
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            showActions(ignored.get(position));
+            return true;
         });
+    }
+
+    private void showActions(String uin) {
+        peers.showMenu(uin, () -> new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.ui_remove_from_ignore_list)
+                .setMessage(getString(R.string.ignore_stop, peers.label(uin)))
+                .setPositiveButton(R.string.ui_remove, (dialog, which) -> setIgnored(uin, false))
+                .setNegativeButton(R.string.ui_cancel, null)
+                .show());
     }
 
     @Override
@@ -49,8 +57,12 @@ public class IgnoreListActivity extends AppCompatActivity {
     }
 
     private void refresh() {
-        List<String> ignored = AppState.get(this).getIgnoreList();
-        list.setAdapter(new ArrayAdapter<>(this, R.layout.menu_list_item, R.id.menuItemText, ignored));
+        ignored = AppState.get(this).getIgnoreList();
+        int first = list.getFirstVisiblePosition();
+        list.setAdapter(new ArrayAdapter<>(this, R.layout.menu_list_item, R.id.menuItemText,
+                ignored.stream().map(peers::label).collect(java.util.stream.Collectors.toList())));
+        list.setSelection(first);
+        peers.resolve(ignored);
         status.setText(ignored.isEmpty() ? getString(R.string.ignore_empty) : getString(R.string.ignore_total, ignored.size()));
     }
 

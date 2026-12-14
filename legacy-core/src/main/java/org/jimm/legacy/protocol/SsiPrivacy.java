@@ -84,7 +84,7 @@ public final class SsiPrivacy {
         public Mode mode() {
             if (modeOffset >= 0) {
                 for (Mode mode : Mode.values()) {
-                    if (mode.code == Byte.toUnsignedInt(wire[modeOffset])) {
+                    if (mode.code == (wire[modeOffset] & 0xFF)) {
                         return mode;
                     }
                 }
@@ -108,8 +108,8 @@ public final class SsiPrivacy {
         public byte[] attribute(int tag) {
             ByteBuffer data = ByteBuffer.wrap(attributes);
             while (data.hasRemaining()) {
-                int current = Short.toUnsignedInt(data.getShort());
-                int length = Short.toUnsignedInt(data.getShort());
+                int current = (data.getShort() & 0xFFFF);
+                int length = (data.getShort() & 0xFFFF);
                 if (current == tag) {
                     byte[] value = new byte[length];
                     data.get(value);
@@ -125,8 +125,8 @@ public final class SsiPrivacy {
             ByteBuffer data = ByteBuffer.wrap(attributes);
             while (data.hasRemaining()) {
                 int start = data.position();
-                int current = Short.toUnsignedInt(data.getShort());
-                skip(data, Short.toUnsignedInt(data.getShort()));
+                int current = (data.getShort() & 0xFFFF);
+                skip(data, (data.getShort() & 0xFFFF));
                 if (current != tag) {
                     updated.write(attributes, start, data.position() - start);
                 }
@@ -153,18 +153,18 @@ public final class SsiPrivacy {
     public static Fragment readRoster(byte[] packet) {
         ByteBuffer data = ByteBuffer.wrap(packet);
         data.get(); // SSI version
-        int count = Short.toUnsignedInt(data.getShort());
+        int count = (data.getShort() & 0xFFFF);
         BitSet ids = new BitSet();
         Item privacy = null;
         List<RosterEntry> entries = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             int start = data.position();
-            byte[] name = new byte[Short.toUnsignedInt(data.getShort())];
+            byte[] name = new byte[(data.getShort() & 0xFFFF)];
             data.get(name);
-            int group = Short.toUnsignedInt(data.getShort());
-            int id = Short.toUnsignedInt(data.getShort());
-            int type = Short.toUnsignedInt(data.getShort());
-            int size = Short.toUnsignedInt(data.getShort());
+            int group = (data.getShort() & 0xFFFF);
+            int id = (data.getShort() & 0xFFFF);
+            int type = (data.getShort() & 0xFFFF);
+            int size = (data.getShort() & 0xFFFF);
             int attributes = data.position();
             skip(data, size);
             if (type == 0 || type == 1 || Rule.fromType(type) != null) {
@@ -208,8 +208,8 @@ public final class SsiPrivacy {
         data.position(attributes);
         int modeOffset = -1;
         while (data.hasRemaining()) {
-            int tag = Short.toUnsignedInt(data.getShort());
-            int length = Short.toUnsignedInt(data.getShort());
+            int tag = (data.getShort() & 0xFFFF);
+            int length = (data.getShort() & 0xFFFF);
             if (tag == MODE_TLV && length == 1) {
                 modeOffset = data.position();
             }

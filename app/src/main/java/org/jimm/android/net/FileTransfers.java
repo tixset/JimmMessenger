@@ -4,10 +4,11 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.OpenableColumns;
 
 import org.jimm.android.logging.AppLogger;
+import org.jimm.android.model.ChatMessage;
 import org.jimm.android.model.Contact;
+import org.jimm.android.state.AppState;
 import org.jimm.android.state.ConnectionState;
 
 import java.util.ArrayList;
@@ -66,6 +67,19 @@ public final class FileTransfers {
             ROWS.put(row.id(), row);
             persist(row);
         }
+        SENDER.execute(() -> {
+            for (Row row : restored) {
+                if (!completedFile(row)) continue;
+                try {
+                    Uri uri = row.source() == null ? openableUri(storage, row) : row.source();
+                    if (uri != null) AppState.attachSavedFile(storage, row.account(), row.peer(),
+                            "file-" + row.id(), uri.toString());
+                } catch (RuntimeException error) {
+                    AppLogger.logWarn("FILE", "Could not restore a saved attachment", error);
+                }
+            }
+            org.jimm.android.SharedAttachmentStorage.prune(storage, activeSharedSources());
+        });
         for (String account : restored.stream().map(Row::account).distinct().collect(java.util.stream.Collectors.toList())) trim(account);
     }
 
@@ -96,58 +110,101 @@ public final class FileTransfers {
         return rows;
     }
 
-    public static void enqueue(Context context, String account, Contact contact, Uri uri) {
+    public static boolean enqueue(Context context, String profile, Contact contact, Uri uri, String name) {
         Context app = context.getApplicationContext();
         initialize(app);
+        if (!profile.equals(org.jimm.android.AccountStore.profile(app))) return false;
         long attempt = ConnectionState.generation();
-        try {
-            app.getContentResolver().takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException | IllegalArgumentException ignored) {
-            // This provider only grants access for the current session.
-        }
+        String scope = AppState.get(app).historyScope();
         String id = UUID.randomUUID().toString();
         FileTransferTask task = new FileTransferTask((bytes, size) -> progress(id, bytes, size));
         synchronized (FileTransfers.class) {
             TASKS.put(id, task);
-            var row = new Row(id, account, contact.getUin(), "Selected file", false, Phase.QUEUED, 0, -1, "",
-                    hasReadGrant(app, uri) ? uri : null, System.currentTimeMillis());
+            var row = new Row(id, profile, contact.getUin(), name, false, Phase.QUEUED, 0, -1, "",
+                    uri, System.currentTimeMillis());
             ROWS.put(id, row);
             persist(row);
             notifyChanged();
         }
         AppLogger.log("FILE", "Outgoing transfer queued");
+        notifyChanged();
         SENDER.execute(() -> {
             String result;
             try {
                 task.checkCancelled();
-                startOutgoing(id, fileName(app, uri));
+                Uri source = prepareSource(app, id, uri, name, task);
+                startOutgoing(id);
                 task.checkCancelled();
-                if (!account.equals(androidx.preference.PreferenceManager.getDefaultSharedPreferences(app)
-                        .getString("acc_uin", "").trim())) throw new java.io.IOException("Active account has changed");
-                IcqGateway.get(app).sendDirectFile(contact, uri, task, attempt);
+                if (!profile.equals(org.jimm.android.AccountStore.profile(app))) throw new java.io.IOException("Active account has changed");
+                IcqGateway.get(app).sendDirectFile(contact, source, task, attempt);
                 result = "File sent";
             } catch (Exception ex) {
                 if (!task.isCancelled()) AppLogger.logError("FILE", "Outgoing transfer failed", ex);
                 result = task.isCancelled() ? "File transfer cancelled" : FileTransferTask.describe(ex);
             }
+            if ("File sent".equals(result)) recordSentFile(app, profile, scope, id, attempt);
             finish(id, result);
         });
+        return true;
     }
 
-    private static String fileName(Context context, Uri uri) {
-        try (var row = context.getContentResolver().query(uri,
-                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (row != null && row.moveToFirst() && !row.isNull(0)) return row.getString(0);
-        } catch (RuntimeException ex) {
-            AppLogger.logWarn("FILE", "Could not resolve the selected document name", ex);
+    private static Uri prepareSource(Context app, String id, Uri uri, String name, FileTransferTask task)
+            throws java.io.IOException {
+        if (org.jimm.android.SharedAttachmentStorage.owns(app, uri)) return uri;
+        try {
+            app.getContentResolver().takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException | IllegalArgumentException ignored) {
+            // Some providers only grant temporary access.
         }
-        return "Selected file";
+        if (hasReadGrant(app, uri)) return uri;
+        Uri staged = org.jimm.android.SharedAttachmentStorage.stage(app, uri, name, task::isCancelled);
+        synchronized (FileTransfers.class) {
+            Row row = ROWS.get(id);
+            if (row != null && !task.isCancelled()) {
+                var updated = new Row(row.id(), row.account(), row.peer(), row.name(), false, row.phase(),
+                        row.bytes(), row.total(), row.result(), staged, row.created());
+                ROWS.put(id, updated);
+                persist(updated);
+                return staged;
+            }
+        }
+        org.jimm.android.SharedAttachmentStorage.delete(app, staged);
+        throw new java.io.IOException("File transfer cancelled");
     }
 
-    private static synchronized void startOutgoing(String id, String name) {
+    public static synchronized java.util.Set<String> activeSharedSources() {
+        var active = new java.util.HashSet<String>();
+        if (storage == null) return active;
+        for (Row row : ROWS.values()) {
+            if (row.phase() != Phase.FINISHED && org.jimm.android.SharedAttachmentStorage.owns(storage, row.source())) {
+                active.add(row.source().getPathSegments().get(1));
+            }
+        }
+        return active;
+    }
+
+    private static void recordSentFile(Context context, String account, String scope, String id, long attempt) {
+        Row row = find(account, id);
+        if (row == null) return;
+        AppState state = AppState.get(context);
+        try {
+            synchronized (state) {
+                if (!scope.equals(state.historyScope()) || !ConnectionState.isCurrent(attempt)) return;
+                Context localized = org.jimm.android.JimmApp.localizedContext(context);
+                String notice = localized.getString(org.jimm.android.R.string.transfer_finished) + " · " + row.name();
+                state.addMessage(ChatMessage.attachmentNotice("file-" + id, row.peer(), notice, row.created(), false,
+                        row.source() == null ? "" : row.source().toString()));
+                state.save(context);
+            }
+        } catch (RuntimeException ex) {
+            AppLogger.logWarn("FILE", "Could not record sent file in chat history", ex);
+        }
+    }
+
+    private static synchronized void startOutgoing(String id) {
         Row row = ROWS.get(id);
         if (row == null || row.phase() != Phase.QUEUED) return;
-        var updated = new Row(row.id(), row.account(), row.peer(), name, false,
+        var updated = new Row(row.id(), row.account(), row.peer(), row.name(), false,
                 Phase.STARTING, 0, -1, "", row.source(), row.created());
         ROWS.put(id, updated);
         persist(updated);
@@ -177,22 +234,64 @@ public final class FileTransfers {
         TASKS.remove(id);
         Row row = ROWS.get(id);
         if (row == null || row.phase() == Phase.FINISHED) return;
-        if ("File sent".equals(result) && row.source() != null) {
-            var completed = new Row(row.id(), row.account(), row.peer(), row.name(), false,
-                    Phase.FINISHED, row.bytes(), row.total(), result, null, row.created());
-            ROWS.put(row.id(), completed);
-            persist(completed);
-            releaseUnusedGrant(row.source());
-            notifyChanged();
-        } else {
-            update(row, Phase.FINISHED, row.bytes(), row.total(), result);
-        }
+        update(row, Phase.FINISHED, row.bytes(), row.total(), result);
         String outcome = result.equals("File sent") || result.startsWith("Received: ") ? "completed"
                 : result.equals("File transfer cancelled") ? "cancelled" : "closed";
         AppLogger.log("FILE", (row.incoming() ? "Incoming" : "Outgoing") + " transfer " + outcome
                 + ": bytes=" + row.bytes());
         lastCheckpoint.remove(id);
         trim(row.account());
+    }
+
+    static synchronized void received(String id, Uri document) {
+        Row row = ROWS.get(id);
+        if (row == null || !row.incoming()) return;
+        var updated = new Row(row.id(), row.account(), row.peer(), row.name(), true, row.phase(),
+                row.bytes(), row.total(), row.result(), document, row.created());
+        ROWS.put(id, updated);
+        persist(updated);
+    }
+
+    public static synchronized Row find(String account, String id) {
+        Row row = ROWS.get(id);
+        return row != null && account.equals(row.account()) ? row : null;
+    }
+
+    public static synchronized void clearFinished(String account, String peer) {
+        for (Row row : new ArrayList<>(ROWS.values())) {
+            if (row.account().equals(account) && (peer == null || peer.equals(row.peer()))
+                    && row.phase() == Phase.FINISHED) removeRow(row);
+        }
+        notifyChanged();
+    }
+
+    public static void remove(String account, String id) {
+        Row row = find(account, id);
+        if (row == null) return;
+        if (row.phase() != Phase.FINISHED) cancel(id);
+        synchronized (FileTransfers.class) {
+            Row current = find(account, id);
+            if (current != null) removeRow(current);
+            notifyChanged();
+        }
+    }
+
+    public static boolean completedFile(Row row) {
+        return row != null && row.phase() == Phase.FINISHED && (row.incoming()
+                ? row.source() != null || row.result().startsWith("Saved to ") || row.result().startsWith("Received: ")
+                : "File sent".equals(row.result()));
+    }
+
+    public static Uri attachmentUri(Context context, Uri reference) {
+        return ReceivedDownload.openableUri(context, reference);
+    }
+
+    public static Uri openableUri(Context context, Row row) {
+        if (row.incoming()) {
+            if (row.source() != null) return ReceivedDownload.openableUri(context, row.source());
+            return ReceivedDownload.findExisting(context, row.result());
+        }
+        return row.source();
     }
 
     private static void trim(String account) {
@@ -218,14 +317,22 @@ public final class FileTransfers {
         ROWS.remove(row.id());
         lastCheckpoint.remove(row.id());
         preferences().edit().remove(row.id()).apply();
-        releaseUnusedGrant(row.source());
+        if (!row.incoming() && row.source() != null) SENDER.execute(() -> releaseUnusedSource(row.source()));
     }
 
-    private static void releaseUnusedGrant(Uri uri) {
-        if (uri == null || ROWS.values().stream().anyMatch(other -> uri.equals(other.source()))) return;
+    private static void releaseUnusedSource(Uri source) {
+        synchronized (FileTransfers.class) {
+            if (ROWS.values().stream().anyMatch(row -> source.equals(row.source()))) return;
+        }
         try {
-            storage.getContentResolver().releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException ignored) {
+            if (AppState.referencesAttachment(storage, source.toString())) return;
+            if (org.jimm.android.SharedAttachmentStorage.owns(storage, source)) {
+                org.jimm.android.SharedAttachmentStorage.delete(storage, source);
+            } else {
+                storage.getContentResolver().releasePersistableUriPermission(source,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+        } catch (RuntimeException ignored) {
             // The grant may already have been revoked.
         }
     }
@@ -235,20 +342,22 @@ public final class FileTransfers {
                 .anyMatch(grant -> grant.isReadPermission() && uri.equals(grant.getUri()));
     }
 
-    public static boolean canRetry(Context context, Row row) {
+    public static boolean canRetry(Row row) {
         return row.phase() == Phase.FINISHED && !row.incoming() && !"File sent".equals(row.result())
-                && row.source() != null && hasReadGrant(context, row.source());
+                && row.source() != null;
     }
 
     public static void retry(Context context, Row row, java.util.function.IntConsumer error) {
         Context app = context.getApplicationContext();
         SENDER.execute(() -> {
             var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(app);
-            if (!row.account().equals(prefs.getString("acc_uin", "").trim()) || !IcqGateway.get(app).isConnected()) {
+            if (!row.account().equals(org.jimm.android.AccountStore.profile(prefs)) || !IcqGateway.get(app).isConnected()) {
                 MAIN.post(() -> error.accept(org.jimm.android.R.string.transfer_retry_connect));
                 return;
             }
-            try (var source = canRetry(app, row) ? app.getContentResolver().openInputStream(row.source()) : null) {
+            try (var source = canRetry(row) && (hasReadGrant(app, row.source())
+                    || org.jimm.android.SharedAttachmentStorage.owns(app, row.source()))
+                    ? app.getContentResolver().openInputStream(row.source()) : null) {
                 if (source == null) throw new java.io.IOException("No file");
             } catch (java.io.IOException | RuntimeException ex) {
                 MAIN.post(() -> error.accept(org.jimm.android.R.string.transfer_retry_unavailable));
@@ -259,7 +368,7 @@ public final class FileTransfers {
             }
             var contact = org.jimm.android.state.AppState.get(app).findContact(row.peer());
             enqueue(app, row.account(), contact == null ? new Contact(row.peer(), row.peer(), "Unknown", false)
-                    : contact, row.source());
+                    : contact, row.source(), row.name());
         });
     }
 

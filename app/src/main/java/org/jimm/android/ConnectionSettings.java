@@ -13,6 +13,13 @@ record ConnectionSettings(String server, int port, int authorizationTimeoutMs, i
                 prefs.getBoolean("net_secure_login", true));
     }
 
+    static boolean automaticAllowed(android.content.Context context) {
+        var prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        if (!"unmetered".equals(prefs.getString("net_auto_network", "any"))) return true;
+        var manager = context.getSystemService(android.net.ConnectivityManager.class);
+        return manager != null && manager.getActiveNetwork() != null && !manager.isActiveNetworkMetered();
+    }
+
     record Endpoint(String host, int port) { }
 
     static Endpoint endpoint(SharedPreferences prefs, boolean account) {
@@ -25,7 +32,7 @@ record ConnectionSettings(String server, int port, int authorizationTimeoutMs, i
     }
 
     static String timeoutSeconds(SharedPreferences prefs, String key) {
-        return preferredValue(prefs, key, "net_ping_timeout", "120");
+        return preferredValue(prefs, key, "net_ping_timeout", "10");
     }
 
     static int timeout(String seconds, String label) {

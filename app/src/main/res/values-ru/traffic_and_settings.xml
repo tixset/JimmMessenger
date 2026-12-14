@@ -18,10 +18,17 @@
     <string name="settings_filter_category">Защита от спама и флуда</string>
     <string name="settings_look_category">Оформление и переписка</string>
     <string name="settings_proxy_category">Прокси</string>
-    <string name="settings_file_route">Маршрут файловых передач</string>
+    <string name="settings_file_route">Маршрут файловых передач OSCAR (ARS)</string>
     <string name="sound_online_enabled">Звук входа в сеть</string>
     <string name="sound_offline_enabled">Звук выхода из сети</string>
     <string name="sound_online_help">Проигрывать сигнал, когда контакт входит в сеть.</string>
     <string name="sound_offline_help">Проигрывать сигнал, когда контакт выходит из сети.</string>
     <string name="summary_chat_texture">Выбрать повторяющийся узор для фона диалогов.</string>
+
+    <string name="traffic_limit_enabled">Предупреждение о лимите трафика</string>
+    <string name="traffic_limit_volume_mb">Лимит объёма (МБ)</string>
+    <string name="traffic_limit_cost">Лимит по сумме</string>
+    <string name="traffic_limit_warning">ПРЕДУПРЕЖДЕНИЕ: лимит трафика превышен</string>
+    <string name="traffic_invalid_limit">Введите корректный лимит</string>
+    <string name="transfer_failed">Передача не удалась</string>
 </resources>

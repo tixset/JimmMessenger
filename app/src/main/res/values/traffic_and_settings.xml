@@ -18,10 +18,17 @@
     <string name="settings_filter_category">Spam and flood protection</string>
     <string name="settings_look_category">Appearance and chat</string>
     <string name="settings_proxy_category">Proxy</string>
-    <string name="settings_file_route">File transfer route</string>
+    <string name="settings_file_route">OSCAR (ARS) file transfer route</string>
     <string name="sound_online_enabled">Online sound</string>
     <string name="sound_offline_enabled">Offline sound</string>
     <string name="sound_online_help">Play a sound when a contact signs in.</string>
     <string name="sound_offline_help">Play a sound when a contact signs out.</string>
     <string name="summary_chat_texture">Choose a repeating pattern for the chat background.</string>
+
+    <string name="traffic_limit_enabled">Traffic limit warning</string>
+    <string name="traffic_limit_volume_mb">Volume limit (MB)</string>
+    <string name="traffic_limit_cost">Cost limit</string>
+    <string name="traffic_limit_warning">WARNING: traffic limit exceeded</string>
+    <string name="traffic_invalid_limit">Enter a valid traffic limit</string>
+    <string name="transfer_failed">Transfer failed</string>
 </resources>

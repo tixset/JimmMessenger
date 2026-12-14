@@ -18,7 +18,7 @@ import java.util.Set;
 
 public class ContactListAdapter extends BaseAdapter {
     private final Context context;
-    public record GroupRow(int groupId, String name, boolean collapsed, int online, int total) {}
+    public record GroupRow(int groupId, String name, boolean collapsed, int online, int total, boolean showCounter) {}
 
     private List<Object> rows = java.util.Collections.emptyList();
     private final LayoutInflater inflater;
@@ -148,7 +148,9 @@ public class ContactListAdapter extends BaseAdapter {
             icon.setImageResource(group.collapsed() ? R.drawable.ic_contact_group_closed : R.drawable.ic_contact_group_open);
             icon.setColorFilter(title.getCurrentTextColor());
             title.setTypeface(null, android.graphics.Typeface.BOLD);
-            title.setText(context.getString(R.string.group_members_count, group.name(), group.online(), group.total()));
+            title.setText(group.showCounter()
+                    ? context.getString(R.string.group_members_count, group.name(), group.online(), group.total())
+                    : group.name());
             icon.setContentDescription(context.getString(group.collapsed() ? R.string.contact_group_collapsed : R.string.contact_group_expanded));
             return;
         }
