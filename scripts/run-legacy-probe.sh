@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <uin> <password> [host] [port] [search_csv]"
-  echo "Example: $0 100004 secret oscar.example.com 5190 100002,100003"
+if [[ $# -lt 3 || -z "$3" ]]; then
+  echo "Usage: $0 <uin> <password> <host> [port] [search_csv]"
+  echo "Example: $0 100004 EXAMPLE_PASSWORD oscar.example.com 5190 100002,100003"
   exit 2
 fi
 
 UIN="$1"
 PASSWORD="$2"
-HOST="${3:-oscar.example.com}"
+HOST="$3"
 PORT="${4:-5190}"
 SEARCH="${5:-100002,100003}"
 

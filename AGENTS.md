@@ -4,7 +4,7 @@
 
 - `app/` contains the Android UI, account state, Room history, notifications, and OSCAR session coordination.
 - `legacy-core/` contains the JVM protocol and transport code, including FLAP, SNAC, and proxy support. Its tests live in `legacy-core/src/test/`.
-- [docs/README.md](docs/README.md) indexes the user guide, architecture, protocol references, and build instructions. [ROADMAP.md](ROADMAP.md) tracks open work.
+- [docs/README.md](docs/README.md) indexes the user guide, architecture, protocol references, and build instructions.
 
 ## Working in the project
 

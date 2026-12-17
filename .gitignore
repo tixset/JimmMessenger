@@ -7,3 +7,20 @@ local.properties
 test_client/
 
 /legacy-core/bin/
+
+# Local credentials, logs, and diagnostics
+/.agents/
+/.aws/
+/.codex/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.log
+/log*.txt
+*.apk

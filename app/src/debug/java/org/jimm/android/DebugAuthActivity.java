@@ -27,7 +27,12 @@ public class DebugAuthActivity extends Activity {
         String password = CredentialStore.password(prefs);
         String server = prefs.getString("acc_server", "");
         if (server == null || server.trim().isEmpty()) {
-            server = prefs.getString("net_server", "oscar.example.com");
+            server = prefs.getString("net_server", "");
+        }
+        if (server == null || server.trim().isEmpty()) {
+            AppLogger.logWarn("DEBUG", "Configure an OSCAR server before running debug authorization");
+            finish();
+            return;
         }
         String portRaw = prefs.getString("acc_port", "");
         if (portRaw == null || portRaw.trim().isEmpty()) {

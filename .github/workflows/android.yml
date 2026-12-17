@@ -1,0 +1,25 @@
+name: Android build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK Platform 35
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - name: Build APKs and run protocol tests
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :legacy-core:test

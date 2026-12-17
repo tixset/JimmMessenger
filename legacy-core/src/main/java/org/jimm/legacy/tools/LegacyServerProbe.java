@@ -52,8 +52,8 @@ public final class LegacyServerProbe {
 
     public static void main(String[] args) throws Exception {
         Config cfg = Config.fromArgs(args);
-        if (cfg.uin.isEmpty() || cfg.password.isEmpty()) {
-            System.err.println("Usage: --uin=... --password=... [--host=oscar.example.com] [--port=5190] [--search=100002,100003]");
+        if (cfg.uin.isEmpty() || cfg.password.isEmpty() || cfg.host.isBlank()) {
+            System.err.println("Usage: --uin=... --password=... --host=oscar.example.com [--port=5190] [--search=100002,100003]");
             System.exit(2);
         }
 
@@ -452,7 +452,7 @@ public final class LegacyServerProbe {
     }
 
     private static final class Config {
-        String host = "oscar.example.com";
+        String host = "";
         int port = 5190;
         String uin = "";
         String password = "";
