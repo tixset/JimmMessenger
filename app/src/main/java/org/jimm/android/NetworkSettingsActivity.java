@@ -200,6 +200,19 @@ public class NetworkSettingsActivity extends AppCompatActivity {
                 return true;
             });
             FileRelaySettings.bind(this, prefs, false);
+            androidx.preference.EditTextPreference webApi = findPreference("group_webapi");
+            webApi.setPersistent(false);
+            webApi.setText(GroupAttachments.endpoint(requireContext()));
+            webApi.setOnPreferenceChangeListener((item, value) -> {
+                try {
+                    GroupAttachments.setEndpoint(requireContext(), value.toString());
+                    webApi.setText(GroupAttachments.endpoint(requireContext()));
+                } catch (IllegalArgumentException ex) {
+                    android.widget.Toast.makeText(requireContext(), R.string.group_webapi_invalid,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+                return false;
+            });
             for (String key : new String[]{"net_authorization_timeout", "net_bos_timeout"}) {
                 androidx.preference.EditTextPreference timeout = findPreference(key);
                 timeout.setSummaryProvider(pref -> getString(R.string.duration_seconds, ConnectionSettings.timeoutSeconds(prefs, key)));

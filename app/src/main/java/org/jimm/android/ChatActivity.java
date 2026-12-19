@@ -77,7 +77,16 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         if (isGroupChat() && groupAuthors.contains(uin) && chatList.getAdapter() instanceof android.widget.HeaderViewListAdapter wrapped
                 && wrapped.getWrappedAdapter() instanceof android.widget.BaseAdapter adapter) adapter.notifyDataSetChanged();
     });
-    private final Runnable connectionChanged = this::refreshChatHeader;
+    private long groupProbeAttempt = -1;
+    private final Runnable connectionChanged = () -> {
+        refreshChatHeader();
+        long attempt = ConnectionState.generation();
+        if (groupProbeAttempt != attempt && isGroupChat() && AppState.get(this).isConnected()) {
+            groupProbeAttempt = attempt;
+            requestGroupExtensions();
+            GroupAttachments.sync(this, contactUin);
+        }
+    };
     private final Runnable fileTransferChanged = this::refreshChatFileTransfer;
     private List<ChatMessage> currentMessages;
     private static final int PAGE_SIZE = 50;
@@ -134,6 +143,12 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         }
 
         anchorScope = getIntent().getStringExtra(EXTRA_HISTORY_SCOPE);
+        if (savedInstanceState != null) {
+            String id = savedInstanceState.getString("group_download_id");
+            String name = savedInstanceState.getString("group_download_name");
+            if (id != null && name != null) pendingGroupDownload =
+                    ChatMessage.systemNotice(id, contactUin, name, 0, true, true);
+        }
         anchorId = savedInstanceState == null ? getIntent().getStringExtra(EXTRA_MESSAGE_ID)
                 : savedInstanceState.getString(EXTRA_MESSAGE_ID);
 
@@ -156,6 +171,8 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         chatList.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView view, int state) {}
             @Override public void onScroll(android.widget.AbsListView view, int first, int visible, int total) {
+                chatList.removeCallbacks(decryptVisibleGroupRows);
+                chatList.post(decryptVisibleGroupRows);
                 findViewById(R.id.chatLatest).setVisibility(
                         anchorId != null || first + visible < total ? View.VISIBLE : View.GONE);
                 if (visible > 0 && first + visible >= total) readVisibleLatest();
@@ -223,6 +240,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 if (currentMessages == null || position < 1 || position > currentMessages.size()) return;
                 ChatMessage message = currentMessages.get(position - 1);
                 if (message.isProtectedText()) showProtectedMessage(message);
+                else if (GroupAttachments.isAttachment(message)) saveGroupAttachment(message);
             });
             chatList.setOnItemLongClickListener((parent, view, position, id) -> {
                 if (currentMessages == null || position < 1 || position > currentMessages.size()) {
@@ -282,6 +300,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         ChatBackground.apply(findViewById(R.id.chatScreen), draftKey);
         requestMissingContactName();
         requestMissingGroupMembers();
+        groupProbeAttempt = -1;
         ChatNotifications.showChat(this, profileId, contactUin);
         ChatNotifications.preferences(this).registerOnSharedPreferenceChangeListener(muteChanged);
         refreshMuteIndicator();
@@ -312,6 +331,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         chatInput.removeCallbacks(typingIdle);
         setTypingEvent(0);
         observingContactStatus = false;
+        clearGroupPreviews();
         historyRequest++;
         if (pendingHistory != null) pendingHistory.cancel(false);
         ChatNotifications.preferences(this).unregisterOnSharedPreferenceChangeListener(muteChanged);
@@ -385,11 +405,6 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void showInputContextMenu(View anchor) {
-        if (isGroupChat()) {
-            showChatActions(anchor, java.util.Arrays.asList(
-                    new ChatAction(getString(R.string.ui_templates), R.drawable.ic_templates, this::insertTemplate)));
-            return;
-        }
         showChatActions(anchor, java.util.Arrays.asList(
                 new ChatAction(getString(R.string.chat_send_protected), R.drawable.ic_menu_dialog_password, this::sendProtectedMessage),
                 new ChatAction(getString(R.string.ui_templates), R.drawable.ic_templates, this::insertTemplate),
@@ -424,18 +439,13 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 new ChatAction(getString(R.string.ui_clear_dialog), R.drawable.ic_contact_delete, this::clearChat)
         ));
         if (group) {
-            actions.removeIf(action -> action.entry().getDrawableResId() == R.drawable.ic_send_file
-                    || action.entry().getDrawableResId() == R.drawable.ic_chat_files);
+            actions.removeIf(action -> action.entry().getDrawableResId() == R.drawable.ic_chat_files);
         }
-        if (!group) {
-            actions.add(0, new ChatAction(
-                    org.jimm.android.net.ChatProtection.isProtected(this, contactUin)
-                            ? getString(R.string.chat_dialog_password_remove)
-                            : getString(R.string.chat_dialog_password_set),
-                    R.drawable.ic_menu_dialog_password,
-                    this::configureDialogPassword));
-            actions.add(1, ChatAction.separator());
-        }
+        actions.add(0, new ChatAction(
+                getString(dialogPasswordConfigured(group) ? R.string.chat_dialog_password_remove
+                        : R.string.chat_dialog_password_set),
+                R.drawable.ic_menu_dialog_password, this::configureDialogPassword));
+        actions.add(1, ChatAction.separator());
         showChatActions(anchor, actions);
     }
 
@@ -642,6 +652,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         super.onSaveInstanceState(state);
         state.putString(EXTRA_MESSAGE_ID, anchorId);
         state.putString("unreadId", unreadId);
+        if (pendingGroupDownload != null) {
+            state.putString("group_download_id", pendingGroupDownload.getId());
+            state.putString("group_download_name", pendingGroupDownload.getText());
+        }
         if (quote != null) {
             if (quote.getId().isEmpty()) state.putString("quotedStatusNote", quote.getText());
             else state.putString("quoteId", quote.getId());
@@ -914,7 +928,9 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         withTransfers.sort(AppState.MESSAGE_ORDER);
         olderMessages.setVisibility(hasOlder ? View.VISIBLE : View.GONE);
         chatList.setTranscriptMode(ListView.TRANSCRIPT_MODE_DISABLED);
-        chatList.setAdapter(new ChatMessageAdapter(this, currentMessages, anchorId, unreadId));
+        chatList.setAdapter(new ChatMessageAdapter(this, currentMessages, anchorId, unreadId, groupPreviews::get));
+        chatList.removeCallbacks(decryptVisibleGroupRows);
+        chatList.post(decryptVisibleGroupRows);
         positionedAnchor = anchorId;
         String keep = reposition ? anchorId : previousId;
         if (reposition || anchorId != null || !atBottom) {
@@ -1029,6 +1045,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     private void showMessageContextMenu(ChatMessage message) {
         String scope = AppState.get(this).historyScope();
         var actions = new java.util.ArrayList<ChatAction>();
+        if (GroupAttachments.isAttachment(message)) {
+            actions.add(new ChatAction(getString(R.string.group_file_download), R.drawable.ic_send_file,
+                    () -> saveGroupAttachment(message)));
+        }
         if (message.isProtectedText()) {
             actions.add(new ChatAction(getString(R.string.chat_open_protected), R.drawable.ic_menu_dialog_password,
                     () -> showProtectedMessage(message)));
@@ -1120,25 +1140,201 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void deleteMessage(ChatMessage message) {
+        var gateway = IcqGateway.get(this);
+        String scope = AppState.get(this).historyScope();
+        var dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.label_delete_message)
+                .setNegativeButton(android.R.string.cancel, null);
+        var everyone = new androidx.appcompat.widget.AppCompatCheckBox(this);
+        everyone.setText(isGroupChat() ? R.string.chat_delete_group_everyone : R.string.chat_delete_everyone);
+        if (gateway.canRecall(message)) dialog.setView(org.jimm.android.ui.FormFields.dialogContent(everyone));
+        dialog.setPositiveButton(android.R.string.ok, (d, w) -> {
+            if (everyone.isChecked()) {
+                gateway.recallMessage(message, success -> runOnUiThread(() -> {
+                    if (isDestroyed() || isFinishing() || !scope.equals(AppState.get(this).historyScope())) return;
+                    if (success) finishMessageDeletion(scope, message);
+                    else Toast.makeText(this, R.string.chat_recall_failed, Toast.LENGTH_LONG).show();
+                }));
+                return;
+            }
+            finishMessageDeletion(scope, message);
+        }).show();
+    }
+
+    private void finishMessageDeletion(String scope, ChatMessage message) {
         AppState state = AppState.get(this);
-        MessageBookmarks.setBookmarked(this, state.historyScope(), message, false);
-        state.removeMessage(message);
-        state.save(this);
+        state.removeMessageById(scope, message.getId());
+        MessageBookmarks.setBookmarked(this, scope, message, false);
         refreshMessages();
         chatStatus.setText(R.string.ui_message_deleted);
     }
 
+    private static final java.util.concurrent.Executor GROUP_CRYPTO = new java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(1));
+
+    private final android.util.LruCache<String, String> groupPreviews = new android.util.LruCache<>(64);
+    private final Runnable decryptVisibleGroupRows = this::decryptVisibleGroupRows;
+    private volatile int groupPreviewGeneration;
+    private boolean decryptingGroupRows;
+
+    private void clearGroupPreviews() {
+        groupPreviewGeneration++;
+        groupPreviews.evictAll();
+        chatList.removeCallbacks(decryptVisibleGroupRows);
+    }
+
+    private void refreshBoundMessages() {
+        if (chatList.getAdapter() instanceof android.widget.HeaderViewListAdapter wrapped
+                && wrapped.getWrappedAdapter() instanceof ChatMessageAdapter adapter) {
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    private void decryptVisibleGroupRows() {
+        if (decryptingGroupRows || !observingContactStatus || currentMessages == null
+                || !profileId.equals(AccountStore.profile(this)) || !GroupDialogPassword.configured(this, profileId, contactUin)) return;
+        var pending = new java.util.ArrayList<ChatMessage>();
+        for (int i = Math.max(0, chatList.getFirstVisiblePosition() - 1);
+             i < currentMessages.size() && i < chatList.getLastVisiblePosition() && pending.size() < 4; i++) {
+            var message = currentMessages.get(i);
+            if (message.isProtectedText() && !message.getAuthor().isEmpty()
+                    && groupPreviews.get(message.getId()) == null) pending.add(message);
+        }
+        if (pending.isEmpty()) return;
+        int generation = groupPreviewGeneration;
+        decryptingGroupRows = true;
+        try {
+            GROUP_CRYPTO.execute(() -> {
+                var decoded = new java.util.HashMap<String, String>();
+                byte[] password = null;
+                try {
+                    if (generation == groupPreviewGeneration) password = GroupDialogPassword.read(this, profileId, contactUin);
+                    for (var message : pending) {
+                        if (password == null || generation != groupPreviewGeneration) break;
+                        String clear = "";
+                        try {
+                            clear = org.jimm.android.net.GroupProtectedText.decrypt(contactUin, message.getAuthor(),
+                                    password, message.getText());
+                        } catch (java.security.GeneralSecurityException | java.nio.charset.CharacterCodingException ignored) { }
+                        decoded.put(message.getId(), clear);
+                    }
+                } catch (IllegalArgumentException ex) {
+                    for (var message : pending) decoded.put(message.getId(), "");
+                } finally {
+                    if (password != null) java.util.Arrays.fill(password, (byte) 0);
+                    runOnUiThread(() -> {
+                        decryptingGroupRows = false;
+                        if (!observingContactStatus || isFinishing() || isDestroyed()
+                                || !profileId.equals(AccountStore.profile(this))) return;
+                        if (generation == groupPreviewGeneration) {
+                            decoded.forEach(groupPreviews::put);
+                            if (!decoded.isEmpty()) refreshBoundMessages();
+                        }
+                        chatList.post(decryptVisibleGroupRows);
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            decryptingGroupRows = false;
+            chatList.postDelayed(decryptVisibleGroupRows, 300);
+        }
+    }
+
+    private void groupPasswordTask(byte[] password, java.util.function.Consumer<byte[]> task) {
+        byte[] copy = password.clone();
+        try {
+            GROUP_CRYPTO.execute(() -> {
+                try { task.accept(copy); }
+                finally { java.util.Arrays.fill(copy, (byte) 0); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            java.util.Arrays.fill(copy, (byte) 0);
+            sendingMessage = false;
+            Toast.makeText(this, R.string.group_crypto_busy, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void sendProtectedGroupMessage(String composed, String text, ChatMessage repliedTo) {
+        var gateway = IcqGateway.get(this);
+        if (!gateway.supportsProtectedGroup(contactUin)) {
+            requestGroupExtensions();
+            Toast.makeText(this, R.string.group_protected_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 2048) {
+            Toast.makeText(this, R.string.group_protected_limit, Toast.LENGTH_LONG).show();
+            return;
+        }
+        java.util.function.Consumer<byte[]> submit = password -> {
+            sendingMessage = true;
+            String scope = anchorScope;
+            groupPasswordTask(password, secret -> {
+                boolean submitted;
+                try {
+                    String payload = org.jimm.android.net.GroupProtectedText.encrypt(contactUin, draftOwner, secret, text);
+                    gateway.sendProtectedGroup(draftOwner, scope, contactUin, payload);
+                    submitted = true;
+                } catch (java.io.IOException | java.security.GeneralSecurityException ex) {
+                    submitted = false;
+                }
+                boolean sent = submitted;
+                runOnUiThread(() -> {
+                    sendingMessage = false;
+                    if (isFinishing() || isDestroyed() || !profileId.equals(AccountStore.profile(this))) return;
+                    if (sent) {
+                        if (chatInput.getText().toString().equals(composed)) chatInput.setText("");
+                        if (quote == repliedTo) showQuote(null);
+                        jumpToLatest();
+                    } else Toast.makeText(this, R.string.group_protected_failed, Toast.LENGTH_LONG).show();
+                });
+            });
+        };
+        if (dialogPasswordConfigured(true)) {
+            try {
+                byte[] password = GroupDialogPassword.read(this, profileId, contactUin);
+                try { submit.accept(password); }
+                finally { java.util.Arrays.fill(password, (byte) 0); }
+            } catch (IllegalArgumentException ex) {
+                Toast.makeText(this, R.string.group_protected_failed, Toast.LENGTH_LONG).show();
+            }
+        } else {
+            askMessagePassword(R.string.chat_send_protected, true, submit);
+        }
+    }
+
+    private void requestGroupExtensions() {
+        if (!isGroupChat() || !AppState.get(this).isConnected()) return;
+        String scope = anchorScope;
+        new Thread(() -> {
+            try { IcqGateway.get(this).sendGroupCommand(draftOwner, scope, contactUin, "%HELP"); }
+            catch (java.io.IOException ignored) { }
+        }, "group-extension-check").start();
+    }
+
     private static final java.nio.charset.Charset QIP_TEXT = java.nio.charset.Charset.forName("windows-1251");
 
+    private boolean dialogPasswordConfigured(boolean group) {
+        return group ? GroupDialogPassword.configured(this, profileId, contactUin)
+                : org.jimm.android.net.ChatProtection.isProtected(this, contactUin);
+    }
+
     private void configureDialogPassword() {
-        boolean protectedNow = org.jimm.android.net.ChatProtection.isProtected(this, contactUin);
-        if (protectedNow) {
+        boolean group = isGroupChat();
+        if (dialogPasswordConfigured(group)) {
             new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.chat_dialog_password_remove)
                     .setMessage(R.string.chat_dialog_password_remove_confirm)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.chat_dialog_password_remove, (dialog, which) -> {
-                        org.jimm.android.net.ChatProtection.clearPassword(this, contactUin);
+                        if (!profileId.equals(AccountStore.profile(this))) return;
+                        try {
+                            if (group) GroupDialogPassword.save(this, profileId, contactUin, "");
+                            else org.jimm.android.net.ChatProtection.clearPassword(this, contactUin);
+                        } catch (IllegalArgumentException ex) {
+                            Toast.makeText(this, R.string.group_password_storage_failed, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        clearGroupPreviews();
+                        refreshBoundMessages();
                         Toast.makeText(this, R.string.chat_dialog_password_removed, Toast.LENGTH_SHORT).show();
                     }).show();
             return;
@@ -1146,6 +1342,7 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
 
         var input = new EditText(this);
         input.setSingleLine(true);
+        input.setSaveEnabled(false);
         input.setHint(R.string.chat_message_password);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -1158,19 +1355,29 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 .setPositiveButton(android.R.string.ok, null).show();
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString();
-            if (value.isEmpty() || !QIP_TEXT.newEncoder().canEncode(value)) {
-                input.setError(getString(R.string.chat_protected_password_required));
+            if (value.isEmpty() || !group && !QIP_TEXT.newEncoder().canEncode(value)) {
+                input.setError(getString(group ? R.string.group_password_required : R.string.chat_protected_password_required));
                 return;
             }
-            org.jimm.android.net.ChatProtection.setPassword(this, contactUin, value);
+            if (!profileId.equals(AccountStore.profile(this))) return;
+            try {
+                if (group) GroupDialogPassword.save(this, profileId, contactUin, value);
+                else org.jimm.android.net.ChatProtection.setPassword(this, contactUin, value);
+            } catch (IllegalArgumentException ex) {
+                input.setError(getString(R.string.group_password_storage_failed));
+                return;
+            }
             input.getText().clear();
             dialog.dismiss();
+            clearGroupPreviews();
+            refreshBoundMessages();
+            chatList.post(decryptVisibleGroupRows);
             Toast.makeText(this, R.string.chat_dialog_password_set_done, Toast.LENGTH_SHORT).show();
         });
     }
 
     private void sendProtectedMessage() {
-        if (isGroupChat() || sendingMessage) return;
+        if (sendingMessage) return;
         String composed = chatInput.getText().toString();
         String text = composed.trim();
         if (text.isEmpty()) {
@@ -1179,6 +1386,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         }
         ChatMessage repliedTo = quote;
         String output = repliedTo == null ? text : "> " + quoteExcerpt(repliedTo) + "\n\n" + text;
+        if (isGroupChat()) {
+            sendProtectedGroupMessage(composed, output, repliedTo);
+            return;
+        }
         if (output.length() > 5000 || !QIP_TEXT.newEncoder().canEncode(output)) {
             Toast.makeText(this, R.string.chat_protected_text_limit, Toast.LENGTH_LONG).show();
             return;
@@ -1210,25 +1421,73 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
     }
 
     private void showProtectedMessage(ChatMessage message) {
+        if (!message.getAuthor().isEmpty()) {
+            if (dialogPasswordConfigured(true)) {
+                try {
+                    byte[] saved = GroupDialogPassword.read(this, profileId, contactUin);
+                    try { openGroupProtectedMessage(message, saved, true); }
+                    finally { java.util.Arrays.fill(saved, (byte) 0); }
+                    return;
+                } catch (IllegalArgumentException ignored) {
+                    // Ask for the password when the stored credential is unavailable.
+                }
+            }
+            askMessagePassword(R.string.chat_open_protected, true, password -> openGroupProtectedMessage(message, password, false));
+            return;
+        }
         String stored = org.jimm.android.net.ChatProtection.decrypt(this, message.getContactUin(), message.getText());
         if (stored != null) {
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_protected_message).setMessage(stored)
-                    .setPositiveButton(R.string.screen_close, null).show();
+            showProtectedText(stored);
             return;
         }
         askMessagePassword(R.string.chat_open_protected, password -> {
             try {
                 byte[] cipher = android.util.Base64.decode(message.getText(), android.util.Base64.NO_WRAP);
-                String clear = new String(org.jimm.legacy.protocol.QipProtectedText.transform(cipher, password, false), QIP_TEXT);
-                new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_protected_message).setMessage(clear)
-                        .setPositiveButton(R.string.screen_close, null).show();
+                showProtectedText(new String(org.jimm.legacy.protocol.QipProtectedText.transform(cipher, password, false), QIP_TEXT));
             } catch (IllegalArgumentException ex) {
                 Toast.makeText(this, R.string.chat_protected_invalid, Toast.LENGTH_LONG).show();
             }
         });
     }
 
+    private void openGroupProtectedMessage(ChatMessage message, byte[] password, boolean savedPassword) {
+        groupPasswordTask(password, secret -> {
+            String clear = null;
+            try {
+                clear = org.jimm.android.net.GroupProtectedText.decrypt(contactUin, message.getAuthor(), secret,
+                        message.getText());
+            } catch (java.security.GeneralSecurityException | java.nio.charset.CharacterCodingException ignored) { }
+            String result = clear;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !profileId.equals(AccountStore.profile(this))) return;
+                if (result != null) showProtectedText(result);
+                else if (savedPassword) askMessagePassword(R.string.chat_open_protected, true,
+                        retry -> openGroupProtectedMessage(message, retry, false));
+                else Toast.makeText(this, R.string.chat_protected_invalid, Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
+    private void showProtectedText(String text) {
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.chat_protected_message).setMessage(text)
+                .setPositiveButton(R.string.screen_close, null)
+                .setNeutralButton(R.string.label_copy_text, (d, w) -> {
+                    ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                    if (clipboard == null) return;
+                    ClipData data = ClipData.newPlainText("chat-message", text);
+                    var extras = new android.os.PersistableBundle();
+                    extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                    data.getDescription().setExtras(extras);
+                    clipboard.setPrimaryClip(data);
+                    Toast.makeText(this, R.string.ui_message_copied, Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
     private void askMessagePassword(int title, java.util.function.Consumer<byte[]> callback) {
+        askMessagePassword(title, false, callback);
+    }
+
+    private void askMessagePassword(int title, boolean group, java.util.function.Consumer<byte[]> callback) {
         var input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(R.string.chat_message_password);
@@ -1242,11 +1501,11 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(android.R.string.ok, null).show();
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString();
-            if (value.isEmpty() || !QIP_TEXT.newEncoder().canEncode(value)) {
-                input.setError(getString(R.string.chat_protected_password_required));
+            if (value.isEmpty() || !group && !QIP_TEXT.newEncoder().canEncode(value)) {
+                input.setError(getString(group ? R.string.group_password_required : R.string.chat_protected_password_required));
                 return;
             }
-            byte[] password = value.getBytes(QIP_TEXT);
+            byte[] password = value.getBytes(group ? java.nio.charset.StandardCharsets.UTF_8 : QIP_TEXT);
             input.getText().clear();
             dialog.dismiss();
             try {
@@ -1273,6 +1532,11 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         chatStatus.setText(R.string.ui_sending);
         ChatMessage repliedTo = quote;
         String outgoingText = repliedTo == null ? text : "> " + quoteExcerpt(repliedTo) + "\n\n" + text;
+        if (isGroupChat() && dialogPasswordConfigured(true)) {
+            sendingMessage = false;
+            sendProtectedGroupMessage(composed, outgoingText, repliedTo);
+            return;
+        }
         if (!isGroupChat()) {
             String ciphertext = org.jimm.android.net.ChatProtection.encrypt(this, contactUin, outgoingText);
             if (ciphertext != null) {
@@ -1371,6 +1635,34 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
                     this::sendSelectedFile);
 
+    private ChatMessage pendingGroupDownload;
+    private final androidx.activity.result.ActivityResultLauncher<String> groupFileDestination =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+                    "application/octet-stream"), uri -> {
+                        ChatMessage message = pendingGroupDownload;
+                        pendingGroupDownload = null;
+                        if (uri == null || message == null || !profileId.equals(AccountStore.profile(this))) return;
+                        GroupAttachments.download(this, message, uri, this::showGroupFileOutcome);
+                    });
+
+    private void saveGroupAttachment(ChatMessage message) {
+        if (GroupAttachments.endpoint(this).isEmpty()) {
+            showGroupFileOutcome(R.string.group_webapi_required);
+            return;
+        }
+        pendingGroupDownload = message;
+        groupFileDestination.launch(message.getText());
+    }
+
+    private void showGroupFileOutcome(int result) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed() && profileId.equals(AccountStore.profile(this))) {
+                Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                refreshMessages();
+            }
+        });
+    }
+
     private void sendFileDirect() {
         filePicker.launch(new String[]{"*/*"});
     }
@@ -1384,6 +1676,10 @@ public class ChatActivity extends AppCompatActivity implements IcqGateway.FileOf
         }
         AttachmentPreview.show(this, draftOwner, contact, java.util.Arrays.asList(file), details -> {
             if (!profileId.equals(AccountStore.profile(this))) return;
+            if (isGroupChat()) {
+                GroupAttachments.upload(this, contactUin, details.get(0), this::showGroupFileOutcome);
+                return;
+            }
             FileTransfers.enqueue(this, profileId, contact, file, details.get(0).name());
             chatStatus.setText(getString(R.string.transfer_starting) + " · " + details.get(0).name());
             refreshChatFileTransfer();

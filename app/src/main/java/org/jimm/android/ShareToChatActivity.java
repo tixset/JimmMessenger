@@ -75,8 +75,20 @@ public final class ShareToChatActivity extends AppCompatActivity {
                 var gateway = IcqGateway.get(context);
                 var recipient = target.contact().getUin();
                 if (new GroupChats(context, target.scope()).contains(recipient)) {
-                    direct = true;
-                    gateway.sendGroupCommand(target.account(), target.scope(), recipient, "%MESSAGE:" + target.text());
+                    if (GroupDialogPassword.configured(context, target.profile(), recipient)) {
+                        byte[] secret = GroupDialogPassword.read(context, target.profile(), recipient);
+                        try {
+                            String payload = org.jimm.android.net.GroupProtectedText.encrypt(recipient, target.account(),
+                                    secret, target.text());
+                            direct = true;
+                            gateway.sendProtectedGroup(target.account(), target.scope(), recipient, payload);
+                        } finally {
+                            java.util.Arrays.fill(secret, (byte) 0);
+                        }
+                    } else {
+                        direct = true;
+                        gateway.sendGroupCommand(target.account(), target.scope(), recipient, "%MESSAGE:" + target.text());
+                    }
                 } else {
                     String protectedText = org.jimm.android.net.ChatProtection.encrypt(context, recipient, target.text());
                     if (protectedText == null) {
@@ -87,7 +99,7 @@ public final class ShareToChatActivity extends AppCompatActivity {
                     gateway.sendQipProtected(target.account(), target.scope(), recipient, protectedText);
                 }
                 return TextResult.SENT;
-            } catch (IOException | RuntimeException error) {
+            } catch (IOException | java.security.GeneralSecurityException | RuntimeException error) {
                 org.jimm.android.logging.AppLogger.logWarn("FILE", "Could not submit shared text", error);
                 return direct ? TextResult.UNCONFIRMED : TextResult.PENDING;
             }

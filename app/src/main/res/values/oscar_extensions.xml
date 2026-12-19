@@ -1,0 +1,25 @@
+<resources>
+    <string name="chat_delete_everyone">Also delete for the recipient</string>
+    <string name="chat_recall_failed">The server did not confirm the recall. Try again.</string>
+    <string name="group_crypto_busy">Protected messages are busy. Try again shortly.</string>
+    <string name="group_protected_unavailable">The group has not advertised protected messages yet. Try again after the feature check.</string>
+    <string name="group_protected_limit">Protected group messages must fit in 2,048 UTF-8 bytes.</string>
+    <string name="group_protected_failed">Could not send the protected group message.</string>
+    <string name="group_webapi_url">Group file WebAPI URL</string>
+    <string name="group_webapi_hint">Enter the HTTPS WebAPI base URL supplied by the server operator for this account.</string>
+    <string name="group_webapi_invalid">Enter a valid HTTPS WebAPI base URL.</string>
+    <string name="group_webapi_required">Configure the group file WebAPI URL in Network settings.</string>
+    <string name="group_file_limit">Group files must be between 1 byte and 16 MiB.</string>
+    <string name="group_file_failed">Could not transfer the group attachment.</string>
+    <string name="group_file_name_invalid">The attachment filename is invalid or too long.</string>
+    <string name="group_file_sent">Group attachment uploaded.</string>
+    <string name="group_file_download">Download attachment</string>
+    <string name="group_file_downloaded">Group attachment saved.</string>
+    <string name="group_file_unavailable">The attachment has expired or is unavailable.</string>
+    <string name="group_file_conflict">The upload ID was already used. Select the file again to retry.</string>
+    <string name="group_file_retry">The file server is temporarily unavailable. Try again later.</string>
+    <string name="group_file_quota">The group or server file quota is full.</string>
+    <string name="chat_delete_group_everyone">Also delete for group participants</string>
+    <string name="group_password_required">Enter the group password.</string>
+    <string name="group_password_storage_failed">Could not update the saved group password.</string>
+</resources>

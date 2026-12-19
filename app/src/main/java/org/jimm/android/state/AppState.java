@@ -623,6 +623,12 @@ public final class AppState {
         return clearedAt != null && receivedAt <= clearedAt;
     }
 
+    public synchronized void removeMessageById(String scope, String id) {
+        if (!scope.equals(storageScope)) return;
+        history().remove(scope, id);
+        messages.removeIf(row -> row.getId().equals(id));
+    }
+
     public synchronized void removeMessage(ChatMessage message) {
         if (message == null) return;
         history().remove(storageScope, message.getId());

@@ -28,6 +28,7 @@ import static org.jimm.android.net.OscarBytes.writeTlv;
 final class OutgoingMessages {
     interface Transport {
         boolean connected();
+        boolean recallAvailable();
         long nextReference();
         void send(long reference, byte[] payload) throws IOException;
     }
@@ -97,7 +98,7 @@ final class OutgoingMessages {
         long cookie = random.nextLong();
         long reference = transport.nextReference();
         String peer = message.getContactUin();
-        boolean relay = relayPeers.contains(peer) && RelayText.canSend(message.getText());
+        boolean relay = !transport.recallAvailable() && relayPeers.contains(peer) && RelayText.canSend(message.getText());
         byte[] payload;
         if (relay) {
             payload = RelayText.message(cookie, peer, random.nextInt(0x7fff) + 1, message.getText());
@@ -115,6 +116,24 @@ final class OutgoingMessages {
             finishOutgoing(pending, ChatMessage.Delivery.UNKNOWN);
             AppLogger.logWarn("MSG", "Could not finish writing the outgoing message", ex);
         }
+    }
+
+    private record GroupPending(long reference, String scope, String group, String text, long timestamp) {}
+    private final Map<Long, GroupPending> groupPending = new ConcurrentHashMap<>();
+
+    void sendGroupText(String scope, String group, String text) throws IOException {
+        byte[] fragments = IcbmText.encodeFragments(text);
+        long cookie = random.nextLong();
+        long reference = transport.nextReference();
+        var pending = new GroupPending(reference, scope, group, text, System.currentTimeMillis());
+        groupPending.put(cookie, pending);
+        try {
+            transport.send(reference, formatOne(cookie, group, fragments, true));
+        } catch (IOException error) {
+            groupPending.remove(cookie, pending);
+            throw error;
+        }
+        userInfoTimeout.postDelayed(() -> groupPending.remove(cookie, pending), 15_000);
     }
 
     void sendChannelOne(String peer, String text) throws IOException {
@@ -157,6 +176,26 @@ final class OutgoingMessages {
             if (pending.channel() == 1) finishOutgoing(pending, ChatMessage.Delivery.UNKNOWN);
             else updateOutgoing(pending.scope(), pending.message(), ChatMessage.Delivery.UNKNOWN);
         }
+    }
+
+    void handleRecallAccepted(long reference, byte[] payload, MessageRecall recall) {
+        if (payload == null || payload.length != 17) return;
+        var data = java.nio.ByteBuffer.wrap(payload);
+        long cookie = data.getLong();
+        var pending = outgoingMessages.get(cookie);
+        long id = data.getLong();
+        int queued = data.get() & 255;
+        if (id == 0 || queued > 1) return;
+        var group = groupPending.get(cookie);
+        if (group != null) {
+            if (group.reference() == reference && queued == 0 && groupPending.remove(cookie, group)) {
+                recall.acceptedGroup(group.scope(), group.group(), group.text(), id, group.timestamp());
+            }
+            return;
+        }
+        if (pending == null || pending.channel() != 1 || pending.reference() != reference) return;
+        recall.accepted(pending.message(), id);
+        finishOutgoing(pending, ChatMessage.Delivery.ACCEPTED);
     }
 
     void handleMessageAck(long reference, byte[] payload) {

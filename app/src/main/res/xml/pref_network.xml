@@ -29,6 +29,9 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/settings_file_route">
+        <EditTextPreference app:key="group_webapi" app:title="@string/group_webapi_url"
+            app:dialogMessage="@string/group_webapi_hint"
+            app:useSimpleSummaryProvider="true" android:inputType="textUri" />
         <EditTextPreference app:key="net_file_relay" app:title="@string/ui_oscar_file_relay"
             app:defaultValue=""
             app:dialogMessage="@string/ui_enter_the_oscar_file_relay_hostname_supplied_by_your_server_administrator_t"

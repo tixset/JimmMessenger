@@ -1,0 +1,25 @@
+<resources>
+    <string name="chat_delete_everyone">Также удалить у собеседника</string>
+    <string name="chat_recall_failed">Сервер не подтвердил отзыв сообщения. Попробуйте ещё раз.</string>
+    <string name="group_crypto_busy">Обработка защищённых сообщений занята. Попробуйте чуть позже.</string>
+    <string name="group_protected_unavailable">Группа пока не сообщила о поддержке защищённых сообщений. Повторите после проверки.</string>
+    <string name="group_protected_limit">Размер защищённого сообщения ограничен 2 048 байтами в UTF-8.</string>
+    <string name="group_protected_failed">Не удалось отправить защищённое сообщение в группу.</string>
+    <string name="group_webapi_url">Адрес WebAPI групповых файлов</string>
+    <string name="group_webapi_hint">Введите базовый адрес HTTPS WebAPI, который администратор сервера предоставил для этого аккаунта.</string>
+    <string name="group_webapi_invalid">Введите корректный базовый адрес HTTPS WebAPI.</string>
+    <string name="group_webapi_required">Укажите адрес WebAPI групповых файлов в настройках сети.</string>
+    <string name="group_file_limit">Размер файла должен быть от 1 байта до 16 МиБ.</string>
+    <string name="group_file_failed">Не удалось передать вложение группы.</string>
+    <string name="group_file_name_invalid">Имя вложения недопустимо или слишком длинное.</string>
+    <string name="group_file_sent">Вложение загружено в группу.</string>
+    <string name="group_file_download">Скачать вложение</string>
+    <string name="group_file_downloaded">Вложение группы сохранено.</string>
+    <string name="group_file_unavailable">Срок хранения вложения истёк или вложение недоступно.</string>
+    <string name="group_file_conflict">Идентификатор загрузки уже занят. Выберите файл повторно.</string>
+    <string name="group_file_retry">Файловый сервер временно недоступен. Попробуйте позже.</string>
+    <string name="group_file_quota">Лимит хранения файлов группы или сервера исчерпан.</string>
+    <string name="chat_delete_group_everyone">Также удалить у участников группы</string>
+    <string name="group_password_required">Введите пароль группы.</string>
+    <string name="group_password_storage_failed">Не удалось изменить сохранённый пароль группы.</string>
+</resources>

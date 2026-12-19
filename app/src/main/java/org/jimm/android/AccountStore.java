@@ -121,7 +121,9 @@ public final class AccountStore {
             AppState state = AppState.get(context);
             gateway.clearLocalAccountData(expectedUin);
             clearConversationArchive(context, state.historyScope());
+            GroupAttachments.removeProfile(context, expectedUin);
             String next = removeAccountPreferences(prefs, expectedUin);
+            GroupDialogPassword.clearAccount(context, expectedUin);
             ChatNotifications.clearAccount(context, expectedUin);
             IcqGateway.clearMessageNotifications(context, expectedUin);
             org.jimm.android.net.FileTransfers.clearAccount(context, expectedUin);
@@ -162,6 +164,7 @@ public final class AccountStore {
                 throw new IllegalStateException("Could not invalidate cached account data");
             }
             gateway.clearLocalAccountData(account);
+            GroupDialogPassword.clearAccount(context, account);
             ChatNotifications.clearAccount(context, account);
             IcqGateway.clearMessageNotifications(context, account);
             org.jimm.android.net.FileTransfers.clearAccount(context, account);

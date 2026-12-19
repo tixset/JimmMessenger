@@ -23,6 +23,7 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
     private final int textSize;
     private final int rowPadding;
     private final String account;
+    private final java.util.function.Function<String, String> groupPreview;
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.US);
 
     public ChatMessageAdapter(Context context, List<ChatMessage> messages) {
@@ -34,7 +35,13 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
     }
 
     public ChatMessageAdapter(Context context, List<ChatMessage> messages, String highlightedId, String unreadId) {
+        this(context, messages, highlightedId, unreadId, id -> null);
+    }
+
+    public ChatMessageAdapter(Context context, List<ChatMessage> messages, String highlightedId, String unreadId,
+                              java.util.function.Function<String, String> groupPreview) {
         super(context, 0, messages);
+        this.groupPreview = groupPreview;
         this.unreadId = unreadId;
         this.highlightedId = highlightedId;
         this.inflater = LayoutInflater.from(context);
@@ -134,16 +141,15 @@ public final class ChatMessageAdapter extends ArrayAdapter<ChatMessage> {
             holder.codeBlocks.setVisibility(View.GONE);
             holder.body.setVisibility(View.VISIBLE);
             holder.body.setMovementMethod(null);
-            String protectedText = text;
+            String decrypted = null;
             if (message.isProtectedText()) {
-                String decrypted = org.jimm.android.net.ChatProtection.decrypt(
-                        getContext(), message.getContactUin(), message.getText());
-                if (decrypted != null) protectedText = decrypted;
+                decrypted = message.getAuthor().isEmpty()
+                        ? org.jimm.android.net.ChatProtection.decrypt(getContext(), message.getContactUin(), message.getText())
+                        : groupPreview.apply(message.getId());
             }
-            holder.body.setText(system ? systemText(message, protectedText)
-                    : message.isProtectedText() && protectedText.equals(text)
-                            ? getContext().getString(R.string.chat_protected_tap)
-                            : protectedText);
+            holder.body.setText(system ? systemText(message, text)
+                    : decrypted != null && !decrypted.isEmpty() ? decrypted
+                    : getContext().getString(R.string.chat_protected_tap));
         } else {
             ChatCode.render(holder.body, holder.codeBlocks, text, alignment,
                     org.jimm.android.net.GroupChats.active(getContext()).contains(message.getContactUin()));

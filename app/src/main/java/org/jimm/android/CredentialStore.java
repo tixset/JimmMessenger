@@ -93,7 +93,7 @@ final class CredentialStore {
         return "saved_account." + uin + (proxy ? ".proxy_password" : ".password");
     }
 
-    private static String read(SharedPreferences prefs, String key) {
+    static synchronized String read(SharedPreferences prefs, String key) {
         migrate(prefs);
         String encoded = prefs.getString(PREFIX + key, "");
         if (encoded.isEmpty()) return "";
@@ -104,6 +104,16 @@ final class CredentialStore {
         } catch (Exception ex) {
             throw new IllegalArgumentException("Saved credentials are unavailable. Enter the password again.", ex);
         }
+    }
+
+    static boolean contains(SharedPreferences prefs, String key) {
+        return prefs.contains(PREFIX + key);
+    }
+
+    static void clearPrefix(SharedPreferences prefs, String prefix) {
+        var edit = prefs.edit();
+        for (String key : prefs.getAll().keySet()) if (key.startsWith(PREFIX + prefix)) edit.remove(key);
+        edit.apply();
     }
 
     private static Cipher cipher(String entry, int mode, byte[] iv) throws Exception {

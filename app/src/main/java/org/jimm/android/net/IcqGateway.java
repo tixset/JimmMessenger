@@ -346,6 +346,47 @@ public final class IcqGateway {
     private volatile MainSession mainSession;
     private volatile long mainSessionAttempt;
     private String selfUin = "";
+    private final java.util.Set<String> groupProtected = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public boolean supportsProtectedGroup(String group) {
+        return ConnectionState.isCurrent(mainSessionAttempt) && groupProtected.contains(group);
+    }
+
+    public synchronized void sendProtectedGroup(String account, String scope, String group, String payload)
+            throws IOException {
+        if (!supportsProtectedGroup(group)) throw new IOException("Protected group messages are unavailable");
+        sendGroupCommand(account, scope, group, "%PROTECTED:1:" + payload);
+    }
+
+    private final MessageRecall recall;
+
+    public void refreshConversation(String peer) { publishMessage(peer); }
+
+    public boolean canRecall(ChatMessage message) {
+        return recall.canRecall(message);
+    }
+
+    public void recallMessage(ChatMessage message, java.util.function.Consumer<Boolean> callback) {
+        incomingEvents.execute(() -> recall.recall(message, callback));
+    }
+
+    private String recallServerKey() {
+        var prefs = PreferenceManager.getDefaultSharedPreferences(appContext);
+        String host = prefs.getString("acc_server", "").trim();
+        String port = prefs.getString("acc_port", "").trim();
+        return (host.isEmpty() ? prefs.getString("net_server", "").trim() : host)
+                .toLowerCase(java.util.Locale.ROOT) + ":" + (port.isEmpty() ? prefs.getString("net_port", "5190").trim() : port);
+    }
+
+    private void scheduleRecallSync(long attempt) {
+        userInfoTimeout.postDelayed(() -> {
+            if (!ConnectionState.isCurrent(attempt)) return;
+            incomingEvents.execute(recall::sync);
+            scheduleRecallSync(attempt);
+            org.jimm.android.GroupAttachments.syncAll(appContext);
+        }, 60_000);
+    }
+
     private String sessionProfile = "";
     private final TypingPresence typingPresence;
 
@@ -400,8 +441,11 @@ public final class IcqGateway {
         meta = new MetaService(appContext, startup::markStartupReady, uin -> {
             publishPresence(uin);
         });
+        recall = new MessageRecall(appContext, (command, request, body) -> sendSnac(4, command, request, body),
+                this::publishMessage);
         messages = new OutgoingMessages(appContext, userInfoTimeout, relayPeers, new OutgoingMessages.Transport() {
             @Override public boolean connected() { return isConnected(); }
+            @Override public boolean recallAvailable() { return recall.available(); }
             @Override public long nextReference() { return nextMessageReference++ & 0xFFFFFFFFL; }
             @Override public void send(long reference, byte[] payload) throws IOException {
                 sendSnac(0x0004, 0x0006, reference, payload);
@@ -513,6 +557,7 @@ public final class IcqGateway {
         privacySessionHost = authCookie.getServer();
         ConnectionState.openingBos(attempt, privacySessionHost);
         selfUin = uin == null ? "" : uin;
+        groupProtected.clear();
         sessionProfile = org.jimm.android.AccountStore.profile(appContext);
 
         MainSession connecting = new MainSession(new LegacyIcqSession(new FlapSocketTransport(proxy, oscarTls)));
@@ -549,6 +594,8 @@ public final class IcqGateway {
             if (!ConnectionState.isCurrent(attempt)) throw new IOException("Connection attempt was superseded");
             if (!connecting.isConnected()) throw new IOException("Main session disconnected during startup");
             activateRosterIfReady();
+            recall.start(attempt, AppState.get(appContext).historyScope(), selfUin, recallServerKey());
+            scheduleRecallSync(attempt);
         } catch (IOException | ProtocolException | RuntimeException ex) {
             Throwable failure = ex;
             if (completion.get() == 2 || ex instanceof java.net.SocketTimeoutException) {
@@ -844,7 +891,11 @@ public final class IcqGateway {
             throw new IOException("Group renaming requires owner or administrator rights");
         }
         if (command.equals("%MEMBERS")) groups.refreshMembers(group);
-        messages.sendChannelOne(group, command);
+        if (recall.groupAvailable() && (command.startsWith("%MESSAGE:") || command.startsWith("%PROTECTED:1:"))) {
+            messages.sendGroupText(scope, group, command);
+        } else {
+            messages.sendChannelOne(group, command);
+        }
         AppLogger.log("GROUP", "Sent group command to " + group + " " + command.split(":", 2)[0]);
     }
 
@@ -1125,6 +1176,9 @@ public final class IcqGateway {
             throw new IllegalStateException("Select the account and disconnect before clearing its local data");
         }
         AppState state = AppState.get(appContext);
+        recall.clearAccount(state.historyScope(), PreferenceManager.getDefaultSharedPreferences(appContext)
+                .getString("acc_uin", "").trim());
+        org.jimm.android.GroupAttachments.clearLocalData(appContext, account);
         state.clearLocalAccountData(appContext);
         SsiAuthorizationManager.clearLocalRequests(appContext, account);
         appContext.getSharedPreferences("own_nicknames", Context.MODE_PRIVATE).edit().remove(account).apply();
@@ -1412,12 +1466,26 @@ public final class IcqGateway {
             presence.handleUserOffline(data);
             return;
         }
+        if (family == 4 && (command == 0xF101 || command == 0xF103 || command == 0xF105
+                || command == 0xF106 || command == 0xF107 || command == 0x0017)) {
+            long attempt = mainSessionAttempt;
+            incomingEvents.execute(() -> {
+                if (!ConnectionState.isCurrent(attempt)) return;
+                if (command == 0xF106) messages.handleRecallAccepted(packet.getReference(), data, recall);
+                else recall.packet(command, packet.getReference(), data);
+            });
+            return;
+        }
         if (family == 0x0004 && command == 0x000C) {
             messages.handleMessageAck(packet.getReference(), data);
             return;
         }
         if (family == 0x0004 && command == 0x0001) {
             if (fileTransfers.handleServerError(packet.getReference(), data)) return;
+            long attempt = mainSessionAttempt;
+            incomingEvents.execute(() -> {
+                if (ConnectionState.isCurrent(attempt)) recall.rejected(packet.getReference());
+            });
             messages.reject(packet.getReference());
             return;
         }
@@ -1543,6 +1611,18 @@ public final class IcqGateway {
             }
         }
 
+        long stableId = 0;
+        if (format == 1) {
+            for (int offset = marker; offset + 4 <= buf.length;) {
+                int type = getWord(buf, offset);
+                int length = getWord(buf, offset + 2);
+                offset += 4;
+                if (length > buf.length - offset) return;
+                if (type == 0xF100 && length == 8) stableId = java.nio.ByteBuffer.wrap(buf, offset, 8).getLong();
+                offset += length;
+            }
+        }
+
         while (marker + 4 <= buf.length) {
             int tlvType = getWord(buf, marker);
             int tlvLen = getWord(buf, marker + 2);
@@ -1554,7 +1634,7 @@ public final class IcqGateway {
                 byte[] msgBuf = new byte[tlvLen];
                 System.arraycopy(buf, marker, msgBuf, 0, tlvLen);
                 if (format == 0x0001) {
-                    parseFormat1Message(fromUin, msgBuf);
+                    parseFormat1Message(fromUin, msgBuf, stableId);
                 } else if (format == 0x0002) {
                     if (OscarFileTransfer.matches(msgBuf)) {
                         fileTransfers.handleIncoming(selfUin, sessionProfile, mainSessionAttempt, fromUin, copyBytes(buf, 0, 8), msgBuf);
@@ -1583,7 +1663,7 @@ public final class IcqGateway {
         }
     }
 
-    private void parseFormat1Message(String fromUin, byte[] msgBuf) {
+    private void parseFormat1Message(String fromUin, byte[] msgBuf, long stableId) {
         int marker = 0;
         byte[] message = null;
         while (marker + 4 <= msgBuf.length) {
@@ -1601,7 +1681,7 @@ public final class IcqGateway {
         }
         String text = IcbmText.decodeTextFragment(message);
         if (text != null) {
-            onIncomingText(fromUin, text.replace('\r', '\n'));
+            onIncomingText(fromUin, text.replace('\r', '\n'), null, !recall.incomingOffline(), false, stableId);
         }
     }
 
@@ -1843,7 +1923,36 @@ public final class IcqGateway {
     }
 
     private void saveIncomingGroupText(AppState state, GroupChats groups, String account, String peer, String text, long received) {
-        ChatMessage message = groups.receive(appContext, peer, account, text, received);
+        saveIncomingGroupText(state, groups, account, peer, text, received, null);
+    }
+
+    private void saveIncomingGroupText(AppState state, GroupChats groups, String account, String peer, String text,
+                                       long received, String localId) {
+        if (org.jimm.android.GroupAttachments.notice(appContext, peer, text)) return;
+        if (text.startsWith("%HELP:")) {
+            for (String line : text.substring("%HELP:".length()).split("\n")) {
+                if (line.trim().equals("%PROTECTED:1:PAYLOAD")) groupProtected.add(peer);
+            }
+            return;
+        }
+        ChatMessage message;
+        if (text.startsWith("SYS:PROTECTED:")) {
+            String[] fields = text.split(":", 5);
+            if (fields.length != 5 || !fields[2].equals("1") || !GroupChats.validUin(fields[3])
+                    || GroupProtectedText.envelope(fields[4]) == null) return;
+            String id = localId != null ? localId : "group-protected/" + peer + "/" + fields[3] + "/" + java.util.UUID.nameUUIDFromBytes(
+                    fields[4].getBytes(StandardCharsets.US_ASCII));
+            if (state.findMessage(state.historyScope(), peer, id) != null) return;
+            boolean incoming = !account.equals(fields[3]);
+            message = new ChatMessage(id, peer, fields[4], received, incoming, !incoming,
+                    ChatMessage.Delivery.NONE, false, fields[3], "", true);
+        } else {
+            message = groups.receive(appContext, peer, account, text, received);
+            if (message != null && localId != null && !message.isSystem() && !message.getAuthor().isEmpty()) {
+                message = new ChatMessage(localId, peer, message.getText(), received, message.isIncoming(),
+                        message.isRead(), message.getDelivery(), false, message.getAuthor());
+            }
+        }
         if (message == null) return;
         Contact contact = state.findContact(peer);
         if (contact == null) {
@@ -1854,7 +1963,7 @@ public final class IcqGateway {
         if (changedName) groups.restoreContactName(contact, null);
         state.addMessage(message);
         state.save(appContext);
-        if (message.isIncoming()) MessageNotifications.show(appContext, account, peer, message.getText(), received);
+        if (message.isIncoming()) MessageNotifications.show(appContext, account, peer, message.preview(org.jimm.android.JimmApp.localizedContext(appContext)), received);
         publishMessage(peer);
         if (changedName) {
             long attempt = mainSessionAttempt;
@@ -1933,6 +2042,11 @@ public final class IcqGateway {
     }
 
     private void onIncomingText(String fromUin, String text, PeerReceipt receipt, boolean live, boolean protectedText) {
+        onIncomingText(fromUin, text, receipt, live, protectedText, 0);
+    }
+
+    private void onIncomingText(String fromUin, String text, PeerReceipt receipt, boolean live, boolean protectedText,
+                                long stableId) {
         long attempt = mainSessionAttempt;
         if (!ConnectionState.isCurrent(attempt)) return;
         String account = selfUin;
@@ -1960,6 +2074,8 @@ public final class IcqGateway {
                 }
                 if (live && !groupChats.contains(fromUin) && settings.getBoolean(IncomingTextFilter.LIMIT_FLOOD, false)
                         && !incomingTextFilter.allowLiveMessage(attempt, fromUin, android.os.SystemClock.elapsedRealtime())) return;
+                String localId = stableId != 0 && recall.available() ? recall.incomingId(stableId) : null;
+                if (localId != null && (recall.recalled(stableId) || state.findMessage(scope, fromUin, localId) != null)) return;
                 String filterReply = null;
                 boolean filtered = false;
                 boolean answered = false;
@@ -1971,7 +2087,7 @@ public final class IcqGateway {
                     if (!protectedText && (group || groupChats.contains(fromUin))) {
                         if (!live || !enqueueGroupStatusNotice(text, fromUin, account, scope, attempt,
                                 received, receivedAt, revision, revisions, groupChats)) {
-                            saveIncomingGroupText(state, groupChats, account, fromUin, text, received);
+                            saveIncomingGroupText(state, groupChats, account, fromUin, text, received, localId);
                         }
                         return;
                     }
@@ -2000,7 +2116,8 @@ public final class IcqGateway {
                     if (!filtered) {
                         if (contact == null) state.addContact(new Contact(fromUin, fromUin, "Unknown", true));
                         state.addMessage(protectedText ? ChatMessage.protectedMessage(fromUin, text, received, true)
-                                : new ChatMessage(fromUin, text, received, true, false));
+                                : localId == null ? new ChatMessage(fromUin, text, received, true, false)
+                                : new ChatMessage(localId, fromUin, text, received, true, false, ChatMessage.Delivery.NONE));
                         state.save(appContext);
                     }
                 }
